@@ -1,6 +1,7 @@
 {
   "name": "aura-mini",
   "version": "2026.12.18",
+  "appVersion": "261218V1.0",
   "private": true,
   "type": "module",
   "description": "AURA 香氛小程序版 — 火山引擎 IGA Pages",

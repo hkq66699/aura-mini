@@ -9,7 +9,8 @@ export default defineConfig({
   plugins: [vue()],
   base: '/',
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
+    // 界面展示用版本号；package.json 的 version 需保持 npm 可识别的格式，所以单独放在 appVersion
+    __APP_VERSION__: JSON.stringify(pkg.appVersion || pkg.version),
   },
   resolve: {
     alias: {
