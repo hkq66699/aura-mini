@@ -1,0 +1,82 @@
+/* AURA 小程序全局样式：设计变量与 H5 版一致（src/style.css）。
+   规范：最小字号 22rpx（11px），正文 ≥ 26rpx；所有可点区域 ≥ 88rpx × 88rpx（44px）；
+   辅助灰 --muted、金色文字 --gold-text 在米白底上对比度 ≥ 4.5:1，--gold 只用于描边 / 装饰。 */
+page {
+  --app: #faf8f4;
+  --paper: #fffefb;
+  --forest: #294b38;
+  --forest-2: #35624a;
+  --forest-soft: #eaf0ea;
+  --gold: #b39561;
+  --gold-soft: #f3ecdd;
+  --gold-text: #84683a;
+  --ink: #1f2621;
+  --soft-text: #4b534c;
+  --muted: #666c64;
+  --line: #e8e3d8;
+  --danger: #a44b3a;
+  --serif: "Songti SC", "Noto Serif SC", "STSong", "SimSun", Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  background: var(--app);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 28rpx;
+  line-height: 1.5;
+}
+
+view, text, button, input, textarea, image, scroll-view, navigator { box-sizing: border-box; }
+
+/* 页面骨架 */
+.page { padding: 0 32rpx 48rpx; }
+.section { margin-top: 48rpx; }
+.section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16rpx; margin-bottom: 20rpx; }
+.eyebrow { font-size: 22rpx; letter-spacing: .12em; color: var(--gold-text); font-weight: 600; }
+.title { font-family: var(--serif); font-size: 40rpx; font-weight: 600; color: var(--ink); line-height: 1.35; }
+.sub { font-size: 26rpx; color: var(--muted); }
+.muted { color: var(--muted); }
+.card {
+  background: var(--paper); border: 1rpx solid var(--line); border-radius: 32rpx;
+  box-shadow: 0 12rpx 36rpx rgba(33, 48, 38, .05);
+}
+
+/* 按钮：去掉原生 button 样式，最小高度 88rpx */
+button { margin: 0; padding: 0; background: none; border-radius: 0; line-height: inherit; font-size: inherit; color: inherit; }
+button::after { border: none; }
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 12rpx;
+  min-height: 88rpx; padding: 0 36rpx; border-radius: 999rpx;
+  font-size: 28rpx; font-weight: 600; letter-spacing: .02em;
+}
+.btn-primary { background: var(--forest); color: #fff; }
+.btn-gold { background: #e8d3a3; color: #2c2416; }
+.btn-ghost { background: var(--paper); color: var(--forest); border: 1rpx solid var(--line); }
+.btn-danger { background: var(--paper); color: var(--danger); border: 1rpx solid #e9cbc4; }
+.btn[disabled] { opacity: .5; }
+.btn-hover { opacity: .78; }
+.link-btn {
+  display: inline-flex; align-items: center; gap: 8rpx; min-height: 88rpx; padding: 0 8rpx;
+  font-size: 26rpx; color: var(--forest);
+}
+
+/* 标签 chips：视觉高 72rpx，点按热区用 padding 撑到 88rpx */
+.chips { display: flex; flex-wrap: wrap; gap: 16rpx; }
+.chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 72rpx; padding: 0 28rpx; margin: 8rpx 0;
+  border-radius: 999rpx; border: 1rpx solid var(--line); background: var(--paper);
+  font-size: 26rpx; color: var(--soft-text); white-space: nowrap;
+}
+.chip.on { background: var(--forest); border-color: var(--forest); color: #fff; }
+.pill {
+  display: inline-flex; align-items: center; padding: 4rpx 16rpx; border-radius: 999rpx;
+  background: var(--forest-soft); color: var(--forest); font-size: 22rpx;
+}
+.pill.gold { background: var(--gold-soft); color: var(--gold-text); }
+
+/* 空状态 / 加载 */
+.empty { padding: 64rpx 32rpx; text-align: center; color: var(--muted); font-size: 26rpx; }
+.skeleton { background: linear-gradient(90deg, #f0ece3 25%, #f7f4ee 50%, #f0ece3 75%); background-size: 400% 100%; animation: shimmer 1.4s infinite; border-radius: 16rpx; }
+@keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+
+/* 无障碍：只给读屏用的文字 */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

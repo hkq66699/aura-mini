@@ -1,0 +1,11 @@
+{
+  "navigationBarTitleText": "香水档案",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark",
+  "onReachBottomDistance": 200,
+  "usingComponents": {
+    "safe-image": "/components/safe-image/safe-image",
+    "perfume-card": "/components/perfume-card/perfume-card",
+    "profile-sheet": "/components/profile-sheet/profile-sheet"
+  }
+}

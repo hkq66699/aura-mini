@@ -1,0 +1,42 @@
+{
+  "pages": [
+    "pages/home/home",
+    "pages/catalog/catalog",
+    "pages/wardrobe/wardrobe",
+    "pages/me/me"
+  ],
+  "subpackages": [
+    {
+      "root": "pkg-perfume",
+      "name": "perfume",
+      "pages": ["pages/perfume/perfume"]
+    }
+  ],
+  "preloadRule": {
+    "pages/home/home": { "network": "all", "packages": ["perfume"] },
+    "pages/catalog/catalog": { "network": "all", "packages": ["perfume"] }
+  },
+  "window": {
+    "navigationBarTitleText": "AURA 香氛",
+    "navigationBarBackgroundColor": "#faf8f4",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#faf8f4",
+    "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "color": "#666c64",
+    "selectedColor": "#294b38",
+    "backgroundColor": "#fffefb",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/home", "text": "配香", "iconPath": "images/tab/home.png", "selectedIconPath": "images/tab/home-active.png" },
+      { "pagePath": "pages/catalog/catalog", "text": "香库", "iconPath": "images/tab/catalog.png", "selectedIconPath": "images/tab/catalog-active.png" },
+      { "pagePath": "pages/wardrobe/wardrobe", "text": "香水库", "iconPath": "images/tab/wardrobe.png", "selectedIconPath": "images/tab/wardrobe-active.png" },
+      { "pagePath": "pages/me/me", "text": "我的", "iconPath": "images/tab/me.png", "selectedIconPath": "images/tab/me-active.png" }
+    ]
+  },
+  "usingComponents": {},
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents",
+  "sitemapLocation": "sitemap.json"
+}

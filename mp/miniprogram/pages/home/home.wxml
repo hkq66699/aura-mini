@@ -1,0 +1,170 @@
+<view class="page home">
+  <!-- 品牌栏 -->
+  <view class="topbar">
+    <view class="brand">
+      <text class="brand-mark">A</text>
+      <text class="brand-name">AURA</text>
+      <text class="brand-sub">香氛</text>
+    </view>
+    <view class="capsule-hit" hover-class="tap-hover" bindtap="onGoWardrobe" aria-role="link" aria-label="香水库 {{wardrobeCount}} 瓶">
+      <view class="capsule">香水库 {{wardrobeCount}}</view>
+    </view>
+  </view>
+
+  <!-- Hero：主入口 -->
+  <view class="hero">
+    <view class="hero-ring"></view>
+    <view class="hero-dot"></view>
+    <view class="eyebrow hero-eyebrow">今日配香</view>
+    <view class="hero-title">
+      <text>今天穿什么，</text>
+      <text class="hero-em">就配什么香。</text>
+    </view>
+    <view class="hero-sub">选几个今天的穿搭标签，AURA 从你的香水库和 1,000 支真实香水里，挑出最合拍的三支。</view>
+    <view class="hero-actions">
+      <view class="btn btn-gold hero-cta" hover-class="btn-hover" bindtap="onOpenManual" aria-role="button">用标签配香 →</view>
+    </view>
+  </view>
+
+  <!-- 一键速配 -->
+  <view class="quick-row">
+    <text class="quick-label">或一键速配</text>
+    <scroll-view class="quick-scroll" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+      <view class="quick-chips">
+        <view
+          wx:for="{{presets}}" wx:key="id"
+          class="chip-hit preset-chip" data-id="{{item.id}}" bindtap="onPreset"
+          aria-role="button" aria-label="{{item.name}}，{{item.desc}}"
+        >
+          <view class="chip {{item.on ? 'on' : ''}}">{{item.name}}</view>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- 结果 -->
+  <view wx:if="{{result}}" id="result" class="result-wrap">
+    <view class="result-head">
+      <view>
+        <view class="eyebrow result-source">{{result.sourceLabel}}</view>
+        <view class="title result-title">今天的配香结果</view>
+      </view>
+      <view class="link-btn reset-result" hover-class="tap-hover" bindtap="onResetResult" aria-role="button">重新配香 ↻</view>
+    </view>
+
+    <view class="card profile-brief">
+      <view class="brief-quote">“{{result.summary}}”</view>
+      <view class="brief-pills">
+        <text wx:for="{{result.pills}}" wx:key="id" class="pill {{item.c}}">{{item.t}}</text>
+      </view>
+      <view class="conf-note">契合度按穿搭与香调的实际重合程度分为「高契合 / 较契合 / 可以一试」，不同场景之间可直接比较。</view>
+    </view>
+
+    <block wx:if="{{result.hasOwned}}">
+      <view class="sub-title">
+        <text class="sub-title-main">① 你的香水库里最合适的</text>
+        <text class="sub-title-note">{{result.ownedNote}}</text>
+      </view>
+      <view class="match-list">
+        <match-card
+          wx:for="{{result.owned}}" wx:key="k"
+          class="owned-card"
+          item="{{item.item}}" fit="{{item.fit}}" reason="{{item.reason}}" owned="{{true}}"
+          bindopen="onOpen"
+        />
+      </view>
+      <view class="sub-title">
+        <text class="sub-title-main">② 香水库还差一点？全库补这 3 支</text>
+      </view>
+    </block>
+    <view wx:else class="sub-title">
+      <text class="sub-title-main">② 全库补这 3 支</text>
+    </view>
+
+    <view class="match-list">
+      <match-card
+        wx:for="{{result.catalog}}" wx:key="k"
+        class="result-card"
+        item="{{item.item}}" fit="{{item.fit}}" reason="{{item.reason}}"
+        explore="{{item.explore}}" taste="{{item.taste}}" owned="{{item.owned}}" show-add="{{true}}"
+        bindopen="onOpen" bindadd="onAdd"
+      />
+    </view>
+
+    <view wx:if="{{result.wardrobeEmpty}}" class="wardrobe-hint" hover-class="tap-hover" bindtap="onGoWardrobe" aria-role="link">
+      <text>把已有香水放进香水库，AURA 会优先从你自己的香里挑 →</text>
+    </view>
+
+    <view class="redo-row">
+      <view class="btn btn-ghost redo-btn" hover-class="btn-hover" bindtap="onOpenManual" aria-role="button">换一组标签再配</view>
+    </view>
+  </view>
+
+  <!-- 标签配香面板 -->
+  <view wx:if="{{manualOpen}}" id="manual-panel" class="card manual">
+    <view class="manual-head">
+      <view>
+        <view class="eyebrow">标签配香</view>
+        <view class="title manual-title">用标签手动配香</view>
+      </view>
+      <view class="manual-head-actions">
+        <view class="link-btn reset-tags" hover-class="tap-hover" bindtap="onResetTags" aria-role="button">重置</view>
+        <view class="link-btn close-manual" hover-class="tap-hover" bindtap="onCloseManual" aria-role="button">收起</view>
+      </view>
+    </view>
+
+    <view wx:for="{{basicGroups}}" wx:for-item="g" wx:key="key" class="field field-{{g.key}}">
+      <view class="field-label">{{g.label}}<text wx:if="{{g.hint}}" class="field-hint">{{g.hint}}</text></view>
+      <view class="chips field-chips">
+        <view
+          wx:for="{{g.options}}" wx:for-item="o" wx:key="i"
+          class="chip-hit tag tag-{{g.key}}" data-group="{{g.key}}" data-index="{{o.i}}" bindtap="onTag"
+          aria-role="checkbox" aria-checked="{{o.on}}"
+        >
+          <view class="chip {{o.on ? 'on' : ''}}">{{o.t}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="more-tags">
+      <view class="more-toggle" hover-class="tap-hover" bindtap="onToggleMore" aria-role="button">
+        <text>更多标签：季节 / 气质 / 材质 / 正式度（可选）</text>
+        <text class="more-arrow">{{moreOpen ? '收起 ↑' : '展开 ↓'}}</text>
+      </view>
+      <block wx:if="{{moreOpen}}">
+        <view wx:for="{{moreGroups}}" wx:for-item="g" wx:key="key" class="field field-{{g.key}}">
+          <view class="field-label">{{g.label}}<text wx:if="{{g.hint}}" class="field-hint">{{g.hint}}</text></view>
+          <view class="chips field-chips">
+            <view
+              wx:for="{{g.options}}" wx:for-item="o" wx:key="i"
+              class="chip-hit tag tag-{{g.key}}" data-group="{{g.key}}" data-index="{{o.i}}" bindtap="onTag"
+              aria-role="checkbox" aria-checked="{{o.on}}"
+            >
+              <view class="chip {{o.on ? 'on' : ''}}">{{o.t}}</view>
+            </view>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <view class="btn btn-primary run-manual" hover-class="btn-hover" bindtap="onRunManual" aria-role="button">开始配香 →</view>
+  </view>
+
+  <!-- 大家在看（还没有结果时展示） -->
+  <view wx:if="{{!result}}" class="section trend-section">
+    <view class="section-head">
+      <view>
+        <view class="eyebrow">大家在看</view>
+        <view class="title trend-title">大家最近在找的香</view>
+      </view>
+      <view class="link-btn go-catalog" hover-class="tap-hover" bindtap="onGoCatalog" aria-role="link">全部香库 →</view>
+    </view>
+    <view class="trend-grid">
+      <perfume-card
+        wx:for="{{trending}}" wx:key="k"
+        class="trend-card" item="{{item.item}}" owned="{{item.owned}}"
+        bindtap="onOpen"
+      />
+    </view>
+  </view>
+</view>

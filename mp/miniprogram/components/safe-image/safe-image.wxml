@@ -1,0 +1,7 @@
+<view class="safe-box" style="{{boxStyle}}">
+  <image wx:if="{{showImage}}" class="safe-img" src="{{src}}" mode="{{mode}}" lazy-load="{{true}}" binderror="onError" aria-label="{{text}}" />
+  <view wx:else class="safe-fallback" aria-label="{{text}}">
+    <text class="safe-letter">{{letter}}</text>
+    <text wx:if="{{sub}}" class="safe-sub">{{sub}}</text>
+  </view>
+</view>

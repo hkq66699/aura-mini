@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "香库",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark",
+  "onReachBottomDistance": 200,
+  "usingComponents": {
+    "perfume-card": "/components/perfume-card/perfume-card"
+  }
+}

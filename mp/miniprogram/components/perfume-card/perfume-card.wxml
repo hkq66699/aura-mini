@@ -1,0 +1,12 @@
+<view class="pcard" hover-class="pcard-hover" catchtap="onTap" aria-role="link" aria-label="{{label}}">
+  <view class="pmedia">
+    <safe-image class="pimg" src="{{img}}" text="{{name}}" sub="{{sub}}" />
+    <view wx:if="{{rating}}" class="prating"><text class="pstar">★</text> {{rating}}</view>
+    <view wx:if="{{owned}}" class="powned">✓ 已拥有</view>
+  </view>
+  <view class="pbody">
+    <view class="pbrand">{{brand}}</view>
+    <view class="pname">{{name}}</view>
+    <view class="paccords">{{accordsText}}</view>
+  </view>
+</view>

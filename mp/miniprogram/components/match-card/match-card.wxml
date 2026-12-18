@@ -1,0 +1,28 @@
+<view class="match">
+  <view class="mmedia" hover-class="tap-hover" catchtap="onOpen" aria-role="link" aria-label="查看 {{name}}">
+    <safe-image class="mimg" src="{{img}}" text="{{name}}" />
+    <view wx:if="{{fitLabel}}" class="mbadge {{fitClass}}">{{fitLabel}}</view>
+  </view>
+  <view class="mbody">
+    <view class="mtop">
+      <view class="mbrand">{{brandLine}}</view>
+      <view wx:if="{{rating}}" class="mrating">★ {{rating}}</view>
+    </view>
+    <view class="mname" hover-class="tap-hover" catchtap="onOpen" aria-role="link">
+      <text class="mname-text">{{name}}</text>
+    </view>
+    <view class="maccords">
+      <text wx:if="{{explore}}" class="mtag mtag-explore">小众探索</text>
+      <text wx:if="{{taste}}" class="mtag mtag-taste">合你口味</text>
+      <text wx:for="{{accords}}" wx:key="*this" class="mtag">{{item}}</text>
+    </view>
+    <view wx:if="{{reason}}" class="mreason">{{reason}}</view>
+    <view class="mfoot">
+      <view class="mlink" hover-class="tap-hover" catchtap="onOpen" aria-role="link">查看详情 ›</view>
+      <view wx:if="{{showAdd && !owned}}" class="madd-hit" hover-class="madd-hover" catchtap="onAdd" aria-role="button">
+        <view class="madd">＋ 放入香水库</view>
+      </view>
+      <view wx:elif="{{owned}}" class="mowned">✓ 已在香水库</view>
+    </view>
+  </view>
+</view>

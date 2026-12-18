@@ -1,0 +1,112 @@
+<view class="page wardrobe">
+  <!-- 品牌栏 -->
+  <view class="topbar">
+    <view class="brand">
+      <text class="brand-mark">A</text>
+      <text class="brand-name">香水库</text>
+      <text class="brand-sub">我拥有的香</text>
+    </view>
+    <view class="capsule owned-count" aria-label="香水库共 {{countText}}">{{countText}}</view>
+  </view>
+
+  <!-- 空状态 -->
+  <view wx:if="{{empty}}" class="empty-card">
+    <view class="empty-art">
+      <view class="bottle b1"><view class="cap"></view></view>
+      <view class="bottle b2"><view class="cap"></view></view>
+      <view class="bottle b3"><view class="cap"></view></view>
+    </view>
+    <view class="empty-title">
+      <text>记录你</text><text class="empty-em">已经拥有</text><text>的香</text>
+    </view>
+    <view class="empty-desc">把手上有的香水放进来，配香时会优先从你自己的香里挑；也能直接看基于你的收藏适合再试的香。</view>
+    <view class="btn btn-primary empty-add" hover-class="btn-hover" bindtap="goCatalog" aria-role="button">＋ 去香库添加我的第一瓶香</view>
+    <view class="btn btn-ghost empty-match" hover-class="btn-hover" bindtap="goHome" aria-role="button">先去配香</view>
+    <view class="empty-points">
+      <view class="empty-point"><text class="ep-no">01</text><text class="ep-text">配香时优先从你的香水库里挑香</text></view>
+      <view class="empty-point"><text class="ep-no">02</text><text class="ep-text">基于已有香，匹配适合再试的下一支</text></view>
+      <view class="empty-point"><text class="ep-no">03</text><text class="ep-text">{{keepText}}</text></view>
+    </view>
+  </view>
+
+  <block wx:else>
+    <!-- 香调画像 -->
+    <view wx:if="{{insight}}" class="insight-hero">
+      <view class="ih-ring"></view>
+      <view class="ih-top"><text>我的香调画像</text><text class="ih-total">{{insight.totalText}}</text></view>
+      <view class="ih-archetype">{{insight.archetype}}</view>
+      <view class="ih-summary">{{insight.summary}}</view>
+      <view class="ih-tags">
+        <text wx:for="{{insight.tags}}" wx:key="en" class="ih-tag">{{item.text}}</text>
+      </view>
+      <view class="ih-actions">
+        <view class="ih-btn ih-light" hover-class="btn-hover" bindtap="goCatalog" aria-role="button">＋ 添加香水</view>
+        <view class="ih-btn btn-gold ih-gold" hover-class="btn-hover" bindtap="goHome" aria-role="link">去配今日穿搭 ›</view>
+      </view>
+    </view>
+
+    <!-- 我拥有的香水 -->
+    <view class="section">
+      <view class="section-head">
+        <view>
+          <view class="eyebrow">香水库</view>
+          <view class="title sec-title">我拥有的香水</view>
+        </view>
+        <view class="link-btn quick-add" hover-class="tap-hover" bindtap="goCatalog" aria-role="button">＋ 添加</view>
+      </view>
+      <view class="bottle-grid">
+        <view wx:for="{{owned}}" wx:key="k" class="bcell">
+          <perfume-card class="owned-card" item="{{item}}" bindtap="onCard" />
+          <view class="remove-btn" hover-class="remove-hover" data-key="{{item.k}}" catchtap="onRemove" aria-role="button" aria-label="把 {{item.n}} 移出香水库">移出</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 基于已有香：适合再试 -->
+    <view wx:if="{{next.length}}" class="section">
+      <view class="section-head">
+        <view>
+          <view class="eyebrow">下一瓶</view>
+          <view class="title sec-title">基于你的香，适合再试的</view>
+        </view>
+      </view>
+      <view class="next-list">
+        <match-card
+          wx:for="{{next}}" wx:key="k"
+          class="next-card"
+          item="{{item.item}}" fit="{{item.fit}}" reason="{{item.reason}}"
+          explore="{{item.explore}}" taste="{{item.taste}}"
+          show-add="{{true}}"
+          bindopen="onCard" bindadd="onAddNext"
+        />
+      </view>
+      <view class="tip">{{tipText}}</view>
+    </view>
+  </block>
+
+  <!-- 不喜欢 -->
+  <view wx:if="{{disliked.length}}" class="section disliked-section">
+    <view class="section-head">
+      <view>
+        <view class="eyebrow">不喜欢</view>
+        <view class="title sec-title">不喜欢的香</view>
+      </view>
+      <text class="sub dis-count">{{dislikedCountText}}</text>
+    </view>
+    <view class="dis-note">这些香不会再出现在配香结果和推荐里。</view>
+    <view class="dis-list">
+      <view wx:for="{{disliked}}" wx:key="k" class="dis-row">
+        <view class="dis-main" hover-class="tap-hover" data-key="{{item.k}}" bindtap="onRow" aria-role="link" aria-label="查看 {{item.n}}">
+          <view class="dis-thumb"><safe-image class="dis-img" src="{{item.img}}" text="{{item.n}}" /></view>
+          <view class="dis-info">
+            <view class="dis-name">{{item.n}}</view>
+            <view class="dis-meta">{{item.meta}}</view>
+          </view>
+        </view>
+        <view class="undo-hit" hover-class="undo-hover" data-key="{{item.k}}" catchtap="onUndislike" aria-role="button" aria-label="取消不喜欢 {{item.n}}">
+          <view class="undo-btn">取消不喜欢</view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

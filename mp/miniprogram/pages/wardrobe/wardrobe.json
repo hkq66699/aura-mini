@@ -1,0 +1,10 @@
+{
+  "navigationBarTitleText": "香水库",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark",
+  "usingComponents": {
+    "perfume-card": "/components/perfume-card/perfume-card",
+    "match-card": "/components/match-card/match-card",
+    "safe-image": "/components/safe-image/safe-image"
+  }
+}

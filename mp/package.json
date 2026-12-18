@@ -1,0 +1,14 @@
+{
+  "name": "aura-mp",
+  "private": true,
+  "description": "AURA 香氛 · 微信小程序原生版（构建、测试与上传工具；小程序代码在 miniprogram/，云函数在 cloudfunctions/）",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node test/run.mjs",
+    "check": "node scripts/build.mjs --check && node test/run.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3",
+    "miniprogram-simulate": "1.7.0"
+  }
+}

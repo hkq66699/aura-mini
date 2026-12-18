@@ -1,0 +1,30 @@
+<view wx:if="{{show}}" class="ps-root" catchtouchmove="noop">
+  <view class="ps-mask" catchtap="onClose" aria-role="button" aria-label="关闭"></view>
+  <view class="ps-sheet" catchtap="noop" aria-role="dialog" aria-label="设置头像和昵称">
+    <view class="ps-handle"></view>
+    <view class="ps-title">设置头像和昵称</view>
+    <view wx:if="{{hint}}" class="ps-hint">{{hint}}</view>
+
+    <view wx:if="{{avatarEnabled}}" class="ps-row ps-avatar-row">
+      <button class="ps-avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" hover-class="btn-hover" aria-label="选择头像">
+        <view class="ps-avatar">
+          <safe-image src="{{draftAvatar}}" text="{{avatarLetter}}" radius="{{80}}" />
+        </view>
+        <text class="ps-avatar-tip">点击更换头像</text>
+      </button>
+    </view>
+
+    <view class="ps-row">
+      <view class="ps-label">昵称</view>
+      <input class="ps-input" type="nickname" value="{{draftNick}}" placeholder="{{placeholder}}" placeholder-class="ps-placeholder"
+        maxlength="20" bindinput="onNickInput" bindblur="onNickInput" bindnicknamereview="onNickReview" />
+    </view>
+    <view class="ps-note">不填写将使用「{{placeholder}}」，最多 20 个字</view>
+    <view wx:if="{{error}}" class="ps-error" aria-role="alert">{{error}}</view>
+
+    <view class="ps-actions">
+      <button class="btn btn-ghost ps-btn ps-cancel" hover-class="btn-hover" disabled="{{saving}}" bindtap="onClose">取消</button>
+      <button class="btn btn-primary ps-btn ps-save" hover-class="btn-hover" loading="{{saving}}" disabled="{{saving}}" bindtap="onSave">保存</button>
+    </view>
+  </view>
+</view>

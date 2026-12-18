@@ -1,0 +1,30 @@
+.ps-root { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 900; }
+.ps-mask { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background: var(--ink); opacity: .45; }
+.ps-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  background: var(--paper); border-radius: 40rpx 40rpx 0 0;
+  padding: 16rpx 40rpx calc(40rpx + env(safe-area-inset-bottom));
+  animation: ps-up .22s ease-out;
+}
+@keyframes ps-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.ps-handle { width: 80rpx; height: 8rpx; border-radius: 999rpx; background: var(--line); margin: 0 auto 24rpx; }
+.ps-title { font-family: var(--serif); font-size: 36rpx; font-weight: 600; color: var(--ink); text-align: center; }
+.ps-hint { margin-top: 12rpx; font-size: 26rpx; color: var(--muted); text-align: center; }
+.ps-row { margin-top: 32rpx; }
+.ps-avatar-row { display: flex; justify-content: center; }
+.ps-avatar-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 12rpx;
+  min-width: 200rpx; min-height: 88rpx; padding: 8rpx 0;
+}
+.ps-avatar { width: 160rpx; height: 160rpx; border-radius: 50%; overflow: hidden; font-size: 40rpx; border: 2rpx solid var(--gold); }
+.ps-avatar-tip { font-size: 24rpx; color: var(--gold-text); }
+.ps-label { font-size: 26rpx; color: var(--soft-text); margin-bottom: 12rpx; }
+.ps-input {
+  height: 88rpx; padding: 0 28rpx; border-radius: 24rpx; border: 1rpx solid var(--line); background: var(--app);
+  font-size: 30rpx; color: var(--ink);
+}
+.ps-placeholder { color: var(--muted); }
+.ps-note { margin-top: 12rpx; font-size: 22rpx; color: var(--muted); }
+.ps-error { margin-top: 16rpx; font-size: 26rpx; color: var(--danger); }
+.ps-actions { display: flex; gap: 24rpx; margin-top: 40rpx; }
+.ps-btn { flex: 1; }

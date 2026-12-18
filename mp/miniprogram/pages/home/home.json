@@ -1,0 +1,8 @@
+{
+  "usingComponents": {
+    "match-card": "/components/match-card/match-card",
+    "perfume-card": "/components/perfume-card/perfume-card"
+  },
+  "navigationBarTitleText": "AURA 香氛",
+  "enablePullDownRefresh": false
+}

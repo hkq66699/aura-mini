@@ -1,0 +1,85 @@
+<view class="page me">
+  <!-- 品牌栏 -->
+  <view class="topbar">
+    <view class="brand">
+      <text class="brand-mark">A</text>
+      <text class="brand-name">我的</text>
+    </view>
+  </view>
+
+  <!-- 个人卡片 -->
+  <view class="me-card">
+    <view class="me-ring"></view>
+    <view class="me-head" hover-class="tap-hover" bindtap="onEditProfile" aria-role="button" aria-label="编辑头像和昵称">
+      <view class="me-avatar">
+        <safe-image class="me-avatar-img" src="{{avatar}}" text="{{nickname}}" />
+      </view>
+      <view class="me-account">
+        <view class="me-name">{{nickname}}</view>
+        <view class="me-sub">{{profileSub}}</view>
+      </view>
+    </view>
+    <view class="me-actions">
+      <view class="edit-btn" hover-class="tap-hover" bindtap="onEditProfile" aria-role="button">编辑资料</view>
+    </view>
+    <view class="me-stats">
+      <view class="stat stat-owned" hover-class="tap-hover" bindtap="goWardrobe" aria-role="link" aria-label="香水库 {{ownedCount}} 瓶">
+        <text class="stat-num">{{ownedCount}}</text>
+        <text class="stat-label">香水库</text>
+      </view>
+      <view class="stat stat-liked">
+        <text class="stat-num">{{likedCount}}</text>
+        <text class="stat-label">喜欢</text>
+      </view>
+      <view class="stat stat-disliked">
+        <text class="stat-num">{{dislikedCount}}</text>
+        <text class="stat-label">不喜欢</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 同步状态 -->
+  <view class="sync-card sync-{{syncMode}}" aria-role="status">
+    <view class="sync-main">
+      <view class="sync-title">{{syncTitle}}</view>
+      <view class="sync-desc">{{syncDesc}}</view>
+      <view wx:if="{{syncTime}}" class="sync-time">{{syncTime}}</view>
+    </view>
+    <view wx:if="{{syncRetry}}" class="sync-retry" hover-class="tap-hover" bindtap="onRetry" aria-role="button">
+      <text class="sync-retry-btn">{{retrying ? '重试中…' : '立即重试'}}</text>
+    </view>
+  </view>
+
+  <!-- 最近浏览 -->
+  <view wx:if="{{recentCount}}" class="section recent-section">
+    <view class="section-head">
+      <view>
+        <view class="eyebrow">足迹</view>
+        <view class="title sec-title">最近浏览</view>
+      </view>
+    </view>
+    <scroll-view class="recent-scroll" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+      <view class="recent-row">
+        <view wx:for="{{recent}}" wx:key="k" class="recent-cell">
+          <perfume-card class="recent-card" item="{{item}}" bindtap="onCard" />
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- 关于 -->
+  <view class="card about">
+    <view class="eyebrow">关于</view>
+    <view class="title about-title">关于 AURA</view>
+    <view class="about-list">
+      <view wx:for="{{about}}" wx:key="label" class="about-row">
+        <text class="about-label">{{item.label}}</text>
+        <text class="about-value">{{item.value}}</text>
+      </view>
+    </view>
+    <view class="clear-btn" hover-class="tap-hover" bindtap="onClearRecent" aria-role="button">清除浏览记录</view>
+  </view>
+
+  <profile-sheet class="profile-sheet" show="{{sheetShow}}" nickname="{{rawNickname}}" avatar="{{avatar}}" hint="{{sheetHint}}"
+    bindclose="onSheetClose" bindsaved="onSheetSaved" />
+</view>

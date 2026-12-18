@@ -1,0 +1,82 @@
+<view class="page catalog">
+  <!-- 搜索 -->
+  <view class="search-box">
+    <view class="search-icon" aria-hidden="true"></view>
+    <input
+      class="search-input"
+      value="{{q}}"
+      maxlength="40"
+      confirm-type="search"
+      placeholder="搜中文名 / 英文名 / 品牌，如：墨恋、香奈儿"
+      placeholder-class="search-ph"
+      bindinput="onInput"
+      bindconfirm="onConfirm"
+    />
+    <view wx:if="{{q}}" class="search-clear" hover-class="hit-hover" bindtap="onClear" aria-role="button" aria-label="清空搜索">
+      <text class="search-x">×</text>
+    </view>
+  </view>
+
+  <!-- 性别 -->
+  <view class="seg" aria-role="tablist">
+    <view
+      wx:for="{{genders}}" wx:key="v"
+      class="seg-item {{gender === item.v ? 'on' : ''}}"
+      data-v="{{item.v}}" bindtap="onGender"
+      aria-role="tab" aria-selected="{{gender === item.v}}"
+    ><text class="seg-text">{{item.label}}</text></view>
+  </view>
+
+  <!-- 香调（横向滚动） -->
+  <scroll-view class="accord-scroll" scroll-x enable-flex show-scrollbar="{{false}}" enhanced>
+    <view class="accord-row">
+      <view class="achip-hit" data-v="" bindtap="onAccord" aria-role="button" aria-label="全部香调">
+        <view class="chip achip {{accord ? '' : 'on'}}">全部香调</view>
+      </view>
+      <view
+        wx:for="{{accords}}" wx:key="en"
+        class="achip-hit" data-v="{{item.en}}" bindtap="onAccord"
+        aria-role="button" aria-label="{{item.zh}}"
+      >
+        <view class="chip achip {{accord === item.en ? 'on' : ''}}">{{item.zh}}</view>
+      </view>
+    </view>
+  </scroll-view>
+
+  <!-- 结果数 + 排序 -->
+  <view class="sort-row">
+    <text class="result-count">{{countText}}</text>
+    <view class="sorts">
+      <view
+        wx:for="{{sorts}}" wx:key="v"
+        class="sort-btn {{sort === item.v ? 'on' : ''}}"
+        data-v="{{item.v}}" bindtap="onSort"
+        aria-role="button" aria-selected="{{sort === item.v}}"
+      ><text class="sort-text">{{item.label}}</text></view>
+    </view>
+  </view>
+
+  <!-- 网格 -->
+  <view wx:if="{{!empty}}" class="grid">
+    <perfume-card
+      wx:for="{{list}}" wx:key="k"
+      class="grid-card"
+      item="{{item}}"
+      owned="{{item.o}}"
+      bindtap="onCard"
+    />
+  </view>
+
+  <!-- 空状态 -->
+  <view wx:else class="empty-box">
+    <view class="empty-mark">A</view>
+    <view class="empty-title">没有找到这瓶香</view>
+    <view class="empty-text">香库收录了 1,000 款热门香水。换个关键词，或者清空筛选看看全部。</view>
+    <view class="btn btn-ghost reset-btn" hover-class="btn-hover" bindtap="onReset" aria-role="button">清空筛选</view>
+  </view>
+
+  <!-- 加载更多 / 到底 -->
+  <view wx:if="{{hasMore}}" class="btn btn-ghost more-btn" hover-class="btn-hover" bindtap="loadMore" aria-role="button">{{moreText}}</view>
+  <view wx:if="{{ended}}" class="end-mark">· 已经到底了，共 {{total}} 款 ·</view>
+  <view wx:if="{{total}}" class="source-note">数据来自香水时代中文库，精选 1,000 款热门香水</view>
+</view>

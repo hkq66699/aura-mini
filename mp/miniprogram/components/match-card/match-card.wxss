@@ -1,0 +1,49 @@
+:host { display: block; }
+.match {
+  display: flex; gap: 24rpx; padding: 24rpx; background: var(--paper);
+  border: 1rpx solid var(--line); border-radius: 36rpx; box-shadow: 0 12rpx 36rpx rgba(33, 48, 38, .04);
+}
+.tap-hover { opacity: .78; }
+.mmedia {
+  position: relative; flex: 0 0 184rpx; width: 184rpx; height: 240rpx; border-radius: 26rpx; overflow: hidden;
+  background: var(--gold-soft); align-self: flex-start; font-size: 36rpx;
+}
+.mimg { width: 100%; height: 100%; }
+.mbadge {
+  position: absolute; left: 12rpx; bottom: 12rpx; display: flex; align-items: center;
+  background: var(--forest); color: var(--paper); padding: 6rpx 16rpx; border-radius: 999rpx; font-size: 22rpx; font-weight: 600;
+}
+.mbadge-mid { background: var(--forest-2); }
+.mbadge-low { background: var(--soft-text); }
+.mbody { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mtop { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.mbrand { font-size: 24rpx; color: var(--muted); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrating { font-size: 24rpx; color: var(--gold-text); white-space: nowrap; }
+/* 视觉上是一行标题，点按热区补足到 88rpx（上下负外边距抵消多出的高度） */
+.mname {
+  display: flex; align-items: center; min-height: 88rpx; margin: -16rpx 0 -8rpx;
+  font-family: var(--serif); font-size: 34rpx; line-height: 1.3; color: var(--ink);
+}
+.mname-text { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.maccords { display: flex; flex-wrap: wrap; gap: 8rpx; }
+.mtag { font-size: 22rpx; color: var(--forest); background: var(--forest-soft); padding: 4rpx 14rpx; border-radius: 999rpx; }
+.mtag-explore { background: var(--gold-soft); color: var(--gold-text); }
+.mtag-taste { background: var(--forest); color: var(--paper); }
+.mreason {
+  margin: 16rpx 0 12rpx; padding-left: 16rpx; border-left: 4rpx solid var(--gold);
+  font-size: 26rpx; line-height: 1.65; color: var(--soft-text);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.mfoot {
+  margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 16rpx;
+  border-top: 1rpx dashed var(--line);
+}
+.mlink { display: flex; align-items: center; min-height: 88rpx; padding-right: 16rpx; font-size: 26rpx; color: var(--forest); }
+/* 「放入香水库」视觉高 64rpx，外层热区撑到 88rpx */
+.madd-hit { display: flex; align-items: center; justify-content: flex-end; min-height: 88rpx; min-width: 88rpx; padding-left: 16rpx; }
+.madd {
+  display: flex; align-items: center; min-height: 64rpx; padding: 0 22rpx; border-radius: 999rpx;
+  border: 1rpx solid var(--forest); color: var(--forest); font-size: 24rpx;
+}
+.madd-hover .madd { background: var(--forest); color: var(--paper); }
+.mowned { display: flex; align-items: center; min-height: 88rpx; font-size: 24rpx; color: var(--muted); }

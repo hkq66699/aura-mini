@@ -1,0 +1,10 @@
+{
+  "name": "aura",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AURA 小程序唯一的云函数：香水库 / 不喜欢 / 喜欢同步、香水统计、评论区、昵称头像（按 action 分发）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~3.0.1"
+  }
+}
