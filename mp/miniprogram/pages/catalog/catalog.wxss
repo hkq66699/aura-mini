@@ -79,3 +79,11 @@
 .more-btn { margin-top: 32rpx; font-size: 28rpx; }
 .end-mark { margin-top: 32rpx; text-align: center; font-size: 24rpx; color: var(--muted); }
 .source-note { margin-top: 24rpx; text-align: center; font-size: 22rpx; color: var(--muted); line-height: 1.6; }
+
+/* 添加提示 */
+.add-hint {
+  display: flex; align-items: center; gap: 8rpx; margin-top: 16rpx; padding: 4rpx 0 4rpx 28rpx;
+  border-radius: 24rpx; background: var(--forest-soft); color: var(--forest);
+}
+.add-hint-text { flex: 1; font-size: 26rpx; line-height: 1.6; padding: 16rpx 0; }
+.add-hint-close { display: flex; align-items: center; justify-content: center; width: 88rpx; height: 88rpx; font-size: 36rpx; color: var(--forest); }

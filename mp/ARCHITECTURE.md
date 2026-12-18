@@ -56,8 +56,15 @@ mp/
 ### lib/store.js
 - 读：`getState()` → `{owned, disliked, liked, commentLiked, recent, profile:{nickname,avatar}, pendingCount, syncState:'local'|'idle'|'syncing'|'offline', lastSyncAt, cloud:boolean}`；
   `isOwned(k) / isDisliked(k) / isLiked(k) / isCommentLiked(id)`；`subscribe(fn)` → 取消函数（页面 onShow 订阅、onHide/onUnload 取消）；`onSynced(fn)` → 取消函数。
-- 写（立即生效 + 自动同步）：`setOwned(k,on) / setDisliked(k,on) / setLiked(k,on) / setCommentLiked(id,on)`、`toggleOwned / toggleDisliked / toggleLiked`（返回新状态）、`addRecent(k)`。香水库与不喜欢互斥，store 自动处理。
-- 同步：`flush()`、`retryNow()`、`pull()`（失败 reject）、`pendingOpsFor(type)` → `[{key,on}]`。
+- 写（立即生效 + 自动同步）：`setOwned(k,on) / setDisliked(k,on) / setLiked(k,on) / setCommentLiked(id,on,{force}?)`、`toggleOwned / toggleDisliked / toggleLiked`（返回新状态）、`addRecent(k)`、`clearRecent()`。香水库与不喜欢互斥，store 自动处理。
+  `setCommentLiked` 带 `force:true` 时即使本机状态没变也入队（本机记录可能和服务端不一致，以用户这次看到的为准）。
+- 校正：`reconcile(type, k, on)` 用服务端返回的「我对它的状态」（如 `perfumeStats.mine`）改本机，不入队；该对象还有待同步操作时不动。
+- 同步：`flush()`（推队列）、`pull()`（拉云端，失败 reject）、`sync()`（本次启动还没拉成功过就先拉，否则推队列；`app.onShow` 调用）、`retryNow()`（重置退避后 `sync()`）、`pendingOpsFor(type)` → `[{key,on}]`。
+- 同步规则：
+  - 只有云函数返回 `invalid` / `unknown_action` 的批次会被丢弃（重放也不会成功）；网络、超时、`server_error`、`sec_check_unavailable` 及任何未知错误码都保留在本机，4s → 60s 指数退避重试，连续 8 次失败后暂停自动重试，等回到前台 / 联网 / 用户点「立即重试」再继续。
+  - `pull()` 单飞；pull 进行中有批次同步成功时，这些操作也叠加到 pull 拿到的快照上（快照可能读于写入之前），不会被旧数据冲掉。
+  - 启动时 `pull()` 失败：状态变为 `offline`，退避后自动补拉；回到前台 / 联网时也会补拉。
+  - 第一次连上云端：本机已有的香水库 / 不喜欢 / 喜欢并集合并到云端；本机已有昵称而云端为空时保留本机昵称并补写到云端（头像只在是 `cloud://` 地址时写，本机临时文件不上传）。昵称没通过审核则以云端为准。
 - 资料：`setProfile({nickname, avatar})` → Promise（云端审核不通过会 reject，`err.code === 'content_risky'`）。
 
 ### lib/cloud.js
@@ -65,7 +72,9 @@ mp/
 code：`local`（未开通云开发）| `timeout` | `network` | `cloud` | 云函数业务码。`uploadFile(cloudPath, tempFilePath)` → fileID。
 
 ### lib/util.js
-`imgUrl(itemOrKey)`、`genderZh(g)`、`toast(msg)`、`timeAgo(ms)`、`debounce(fn, ms)`、`cardOf(item)` → `{k,n,e,b,g,gz,r,rc,y,a,f,img}`。
+`imgUrl(itemOrKey)`、`genderZh(g)`、`toast(msg)`、`timeAgo(ms)`、`debounce(fn, ms)`、`cardOf(item)` → `{k,n,e,b,g,gz,r,rc,y,a,f,img}`、
+`openCatalog(intent, {hint}?)`：打开香库 Tab。Tab 页不能带参数，`intent`（`{q,g,a,s}`）写入一次性存储键 `aura_catalog_intent`，香库 onShow 读取后删除并整体替换筛选；
+`hint:'add'` 写入另一个一次性键 `aura_catalog_hint`，香库顶部显示一次「怎么添加到香水库」的提示，不改筛选。
 
 ### 组件（components/）
 | 组件 | 属性 | 事件 |
@@ -88,15 +97,21 @@ code：`local`（未开通云开发）| `timeout` | `network` | `cloud` | 云函
 | `getState` | — | `{owned:[k], disliked:[k], liked:[k], profile:{nickname,avatar}, isNew}` | — |
 | `applyOps` | `ops:[{type,key,on}]`（≤50；type ∈ owned/disliked/liked/commentLiked） | `{applied, likeCounts:{[perfumeKey]:n}}` | `invalid` |
 | `perfumeStats` | `key` | `{likes, owned, comments, mine:{liked,owned,disliked}}` | `invalid` |
-| `listComments` | `key, page=1, limit=20(≤50), anchor?` | `{items:[{id,nickname,avatar,content,createdAt,likes,likedByMe,isMine}], total, page, limit, hasMore, anchor}` | `invalid` |
-| `createComment` | `key, content`（1–300 字） | `{item}`（同 listComments 单条） | `invalid`、`too_long`、`rate_limited`、`content_risky`、`sec_check_unavailable` |
+| `listComments` | `key, limit=20(≤50), cursor?:{t,id}` | `{items:[{id,nickname,avatar,content,createdAt,likes,likedByMe,isMine}], total, limit, hasMore, nextCursor:{t,id}\|null}` | `invalid` |
+| `createComment` | `key, content`（1–300 字）、`requestId?`（16–40 位字母数字） | `{item}`（同 listComments 单条） | `invalid`、`too_long`、`rate_limited`、`content_risky`、`sec_check_unavailable` |
 | `deleteComment` | `id` | `{deleted:true}` | `not_found`、`forbidden` |
 | `updateProfile` | `nickname`（≤20 字）、`avatar`（空或 `cloud://` 开头） | `{nickname, avatar}` | `invalid`、`content_risky`、`sec_check_unavailable` |
 
 - 香水 key 校验：`/^[a-z0-9-]{1,80}$/`；评论 id：`/^[A-Za-z0-9_-]{1,64}$/`。
-- 评论分页按 `createdAt` 倒序；`anchor` 为第一页时服务端返回的最新时间戳，翻页时带上，避免期间新增评论导致重复。
+- `applyOps` 幂等可重放：单条格式不对的操作直接跳过（不报错），只有整批不合法（不是数组 / 超过 50 条）才返回 `invalid`。
+- 评论分页：按 `createdAt` 倒序、同一时刻按 `_id` 倒序；第一页不带 `cursor`，下一页带上一页返回的 `nextCursor`（即上一页最后一条的 `{t: createdAt, id: _id}`）。
+  翻页期间有新评论或删除，后面的页也不会错位、重复或遗漏。`total` 是这支香水当前的评论总数。
+- `createComment` 带 `requestId` 时幂等：用它作评论 `_id`，同一个 `requestId` 再次调用直接返回已发出的那条（不再限频、不再审核、不重复计数）；
+  客户端在「同样内容重试」时沿用同一个 `requestId`，超时但其实已经成功的情况不会发出两条。别人用同一个 `requestId` 返回 `invalid`。
+- `deleteComment` 只能删自己的；删除后评论数减一，并清理这条评论的点赞记录。
+- 云函数超时设为 20 秒（`cloudfunctions/aura/config.json` 的 `timeout`）；客户端 `cloud.call` 默认等 12 秒，发评论等 25 秒（比云函数超时长，避免「其实成功了却提示失败」）。
 - 永远不把任何人的 openid 返回给前端（只返回 `isMine`）。
-- 评论与昵称发布前过微信内容安全接口 `security.msgSecCheck`（v2，评论 scene=2、资料 scene=1）：`risky` 拒绝；接口异常拒绝并返回 `sec_check_unavailable`（宁可发不出去，也不放过违规内容）。
+- 评论与昵称发布前过微信内容安全接口 `security.msgSecCheck`（v2，评论 scene=2、资料 scene=1）：只有 `suggest === 'pass'` 放行，`risky` 和 `review`（需人工复核）都按不通过处理（`content_risky`）；接口异常拒绝并返回 `sec_check_unavailable`（宁可发不出去，也不放过违规内容）。
 - 限频：每人评论 60 秒内最多 5 条、24 小时最多 50 条（`rate_limited`，带 `retryAfter` 秒数）。
 
 ### 数据库集合（首次使用时云函数自动创建）
@@ -105,8 +120,12 @@ code：`local`（未开通云开发）| `timeout` | `network` | `cloud` | 云函
 | `users` | openid | `nickname, avatar, owned[], disliked[], liked[], createdAt, updatedAt` |
 | `marks` | `${type}:${key}:${openid}`（type ∈ like/owned） | `type, key, openid, createdAt` —— 用固定 `_id` 保证幂等，计数只在真正新增 / 删除时变化 |
 | `perfume_stats` | 香水 key | `likes, owned, comments` |
-| `comments` | 自动 | `perfumeKey, openid, nickname, avatar, content, likes, createdAt` |
+| `comments` | `requestId`（客户端生成）或自动 | `perfumeKey, openid, nickname, avatar, content, likes, createdAt` |
 | `comment_likes` | `${commentId}:${openid}` | `commentId, openid, createdAt` |
 
 所有集合只经云函数访问（服务端 SDK 不受客户端权限限制），控制台把集合权限设为「仅创建者可读写」即可。
-建议在 `comments` 上建索引 `perfumeKey + createdAt(降序)`、`openid + createdAt(降序)`（数据量小时不建也能跑）。
+建议在 `comments` 上建索引 `perfumeKey + createdAt(降序) + _id(降序)`（评论翻页）、`openid + createdAt(降序)`（限频），`comment_likes` 上建 `openid + commentId`（数据量小时不建也能跑）。
+
+### 功能开关 `config.FEATURES`
+- `comments`（默认 `false`）：评论区属于用户发布内容（UGC），个人主体小程序通常不能开放。关闭时详情页整体不渲染评论区、不请求评论接口，「我的」里的文案也不提评论。
+  主体为企业 / 个体工商户并补充了对应类目后再打开；打开前还需要给头像加内容审核（目前只审核昵称和评论文字）。

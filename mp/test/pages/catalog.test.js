@@ -324,6 +324,26 @@ describe('香库 · 深链', () => {
     assert.equal(p.data.total, 1000)
   })
 
+  test('从香水库过来：显示一次「怎么添加」提示，不改筛选；可关闭，离开后不再显示', async () => {
+    const p = await L.mountPage(ROUTE)
+    await tapGender(p, 'men')
+    assert.equal(p.find('.add-hint'), null)
+    wx.setStorageSync('aura_catalog_hint', 'add')
+    await p.onHide()
+    await p.onShow()
+    assert.equal(mock.storage.has('aura_catalog_hint'), false, '提示标记读取后删除')
+    assert.match(p.find('.add-hint').dom.textContent, /放入香水库/)
+    assert.equal(p.data.gender, 'men', '筛选不变')
+    await p.tap('.add-hint-close')
+    assert.equal(p.find('.add-hint'), null)
+    wx.setStorageSync('aura_catalog_hint', 'add')
+    await p.onHide()
+    await p.onShow()
+    await p.onHide()
+    await p.onShow()
+    assert.equal(p.find('.add-hint'), null, '离开再回来不再显示')
+  })
+
   test('onShow 读取一次性意图 aura_catalog_intent：整体替换筛选、删除该键、滚回顶部', async () => {
     const p = await L.mountPage(ROUTE)
     await tapGender(p, 'men')

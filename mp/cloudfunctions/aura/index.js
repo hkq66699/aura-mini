@@ -3,8 +3,8 @@
 //   getState       读取当前用户的香水库 / 不喜欢 / 喜欢 + 昵称头像
 //   applyOps       批量同步本机标记（幂等，可重放）：owned / disliked / liked / commentLiked
 //   perfumeStats   单支香水的喜欢数 / 拥有数 / 评论数 + 我对它的状态
-//   listComments   评论分页（createdAt 倒序，anchor 防止翻页期间新评论导致错位）
-//   createComment  发评论（内容安全 + 限频）
+//   listComments   评论分页（createdAt + _id 倒序，游标翻页：翻页期间有新评论也不会错位或重复）
+//   createComment  发评论（内容安全 + 限频；带 requestId 时幂等，超时重试不会发出两条）
 //   deleteComment  删除自己的评论
 //   updateProfile  修改昵称 / 头像（昵称过内容安全）
 //
@@ -31,7 +31,7 @@ const NICKNAME_MAX = 20
 const AVATAR_MAX = 512
 const PAGE_DEFAULT_LIMIT = 20
 const PAGE_MAX_LIMIT = 50
-const PAGE_MAX = 500
+const REQUEST_ID_RE = /^[A-Za-z0-9]{16,40}$/ // createComment 的幂等 id（客户端随机生成，直接用作评论 _id）
 const MINUTE = 60 * 1000
 const DAY = 24 * 60 * MINUTE
 // 每人评论：60 秒内最多 5 条、24 小时内最多 50 条
@@ -226,7 +226,8 @@ async function secCheck(openid, scene, content) {
     console.error('[aura] msgSecCheck unexpected result', JSON.stringify(res))
     throw unavailable()
   }
-  if (suggest === 'risky') {
+  // 只有 pass 才放行：review（需人工复核）对个人主体小程序同样按不通过处理
+  if (suggest !== 'pass') {
     throw new BizError('content_risky', scene === 1
       ? '这个昵称可能不太合适，换一个试试吧'
       : '内容可能包含不当信息，请修改后再发')
@@ -423,20 +424,31 @@ async function perfumeStats(openid, ev) {
   }
 }
 
-async function listComments(openid, ev, now) {
+// 游标：{ t: createdAt, id: _id }，取「排在它后面」的评论（createdAt 倒序，同一时刻按 _id 倒序）
+function parseCursor(v) {
+  if (!v || typeof v !== 'object') return null
+  const t = Math.floor(Number(v.t))
+  const id = typeof v.id === 'string' ? v.id : ''
+  if (!Number.isFinite(t) || t <= 0 || !ID_RE.test(id)) throw invalid('评论翻页参数不正确，请刷新后再试')
+  return { t, id }
+}
+
+async function listComments(openid, ev) {
   const key = parsePerfumeKey(ev.key)
-  const page = intIn(ev.page, 1, 1, PAGE_MAX)
   const limit = intIn(ev.limit, PAGE_DEFAULT_LIMIT, 1, PAGE_MAX_LIMIT)
-  // anchor：第一页时取服务器当前时间；翻页时沿用第一页的 anchor，之后新增的评论不会挤进后面的页
-  const rawAnchor = Number(ev.anchor)
-  const anchor = Number.isFinite(rawAnchor) && rawAnchor > 0 ? Math.min(Math.floor(rawAnchor), now) : now
+  const cursor = parseCursor(ev.cursor)
+  const where = cursor
+    ? _.or([
+      { perfumeKey: key, createdAt: _.lt(cursor.t) },
+      { perfumeKey: key, createdAt: cursor.t, _id: _.lt(cursor.id) },
+    ])
+    : { perfumeKey: key }
 
   const [rowsRes, countRes] = await Promise.all([
     withColl(C.comments, (c) => c
-      .where({ perfumeKey: key, createdAt: _.lte(anchor) })
+      .where(where)
       .orderBy('createdAt', 'desc')
       .orderBy('_id', 'desc')
-      .skip((page - 1) * limit)
       .limit(limit + 1)
       .get()),
     withColl(C.comments, (c) => c.where({ perfumeKey: key }).count()),
@@ -452,13 +464,14 @@ async function listComments(openid, ev, now) {
       .get())
     for (const r of (likedRes && likedRes.data) || []) likedSet.add(String(r.commentId))
   }
+  const hasMore = rows.length > limit
+  const tail = pageRows[pageRows.length - 1]
   return {
     items: pageRows.map((r) => commentView(r, openid, likedSet)),
     total: nn(countRes && countRes.total),
-    page,
     limit,
-    hasMore: rows.length > limit,
-    anchor,
+    hasMore,
+    nextCursor: hasMore && tail ? { t: Number(tail.createdAt) || 0, id: String(tail._id) } : null,
   }
 }
 
@@ -468,6 +481,16 @@ async function createComment(openid, ev, now) {
   const content = cleanContent(ev.content)
   if (!content) throw invalid('写点什么再发吧')
   if (charLen(content) > COMMENT_MAX) throw new BizError('too_long', `评论最多 ${COMMENT_MAX} 字，再精简一下吧`)
+  const requestId = typeof ev.requestId === 'string' && REQUEST_ID_RE.test(ev.requestId) ? ev.requestId : ''
+
+  // 幂等：同一个 requestId 已经发出过（上次超时但其实成功了），直接返回那一条
+  if (requestId) {
+    const existing = await getDoc(C.comments, requestId)
+    if (existing) {
+      if (existing.openid !== openid || existing.perfumeKey !== key) throw invalid('请刷新后再试')
+      return { item: commentView(existing, openid, null) }
+    }
+  }
 
   await checkRate(openid, now)
   await secCheck(openid, 2, content)
@@ -482,8 +505,19 @@ async function createComment(openid, ev, now) {
     likes: 0,
     createdAt: now,
   }
-  const added = await withColl(C.comments, (c) => c.add({ data: row }))
-  row._id = added._id
+  if (requestId) {
+    const created = await insertOnce(C.comments, requestId, row)
+    if (!created) {
+      // 并发重试撞上了：以已经写入的那条为准，不重复计数
+      const existing = await getDoc(C.comments, requestId)
+      if (!existing || existing.openid !== openid) throw invalid('请刷新后再试')
+      return { item: commentView(existing, openid, null) }
+    }
+    row._id = requestId
+  } else {
+    const added = await withColl(C.comments, (c) => c.add({ data: row }))
+    row._id = added._id
+  }
   try {
     await bumpStat(key, 'comments')
   } catch (e) {

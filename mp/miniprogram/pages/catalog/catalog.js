@@ -8,12 +8,14 @@
 //        wx.setStorageSync('aura_catalog_intent', { a: 'woody' })   // 字段同上，缺省字段回到默认值
 //        wx.switchTab({ url: '/pages/catalog/catalog' })
 //      香库在 onShow 读取这个键、立即删除，并用它整体替换当前筛选（回到第一页、滚回顶部）。
+//      统一用 util.openCatalog(intent, { hint })；hint='add' 是另一个一次性标记，只在顶部显示「怎么添加到香水库」。
 const engine = require('../../lib/engine')
 const store = require('../../lib/store')
 const util = require('../../lib/util')
 
 const PAGE = 24
-const INTENT_KEY = 'aura_catalog_intent'
+const INTENT_KEY = util.CATALOG_INTENT_KEY
+const HINT_KEY = util.CATALOG_HINT_KEY
 const SEARCH_DELAY = 250
 
 const GENDERS = [
@@ -111,6 +113,13 @@ function readIntent() {
   return raw && typeof raw === 'object' ? normalize(raw) : null
 }
 
+function readHint() {
+  let v = ''
+  try { v = wx.getStorageSync(HINT_KEY) } catch (e) { v = '' }
+  if (v) { try { wx.removeStorageSync(HINT_KEY) } catch (e) { /* ignore */ } }
+  return v === 'add'
+}
+
 function cardWithOwned(item) {
   const c = util.cardOf(item)
   c.o = store.isOwned(item.k)
@@ -133,6 +142,7 @@ Component({
     moreText: '',
     ended: false,
     empty: false,
+    addHint: false, // 从香水库「＋ 添加」过来时显示一次
   },
 
   lifetimes: {
@@ -157,6 +167,7 @@ Component({
     },
 
     onShow() {
+      if (readHint()) this.setData({ addHint: true })
       const intent = readIntent()
       if (intent) {
         clearTimeout(this._timer)
@@ -173,6 +184,11 @@ Component({
 
     onHide() {
       if (this._unsub) { this._unsub(); this._unsub = null }
+      if (this.data.addHint) this.setData({ addHint: false })
+    },
+
+    onCloseHint() {
+      this.setData({ addHint: false })
     },
 
     onUnload() {

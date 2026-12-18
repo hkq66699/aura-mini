@@ -1,10 +1,12 @@
 // 香水详情（分包页面 pkg-perfume/pages/perfume/perfume?key=）。对应 H5 版 src/views/PerfumeView.vue：
 //   · 档案：瓶身图、品牌 · 性别、中英文名、年份、评分、香调（点按跳到香库并按该香调筛选）、
-//     香调金字塔（前 / 中 / 后调）、代表香料、简介（展开 / 收起）、京东搜索链接（小程序不能打开外部网页，只能复制）；
+//     香调金字塔（前 / 中 / 后调）、代表香料、简介（展开 / 收起）；
+//     （不放购买链接：个人主体小程序不能打开外部网页，也不做导购，避免审核被判为「引导至外部交易」）
 //   · 标记：喜欢（显示喜欢数）、放入香水库、不喜欢（与香水库互斥，由 store 处理），全部本机优先、自动同步；
 //   · 相似香水（engine.similarPerfumes 6 款，横向滑动）；
 //   · 香友评论（config.FEATURES.comments）：未开通云同步时只显示「评论功能即将开放」；
-//     开通后分页列表（20 条 / 页，anchor 防错位）、发布（先取昵称）、点赞（本机优先）、删除自己的评论。
+//     开通后分页列表（20 条 / 页，游标翻页防错位）、发布（先取昵称；带 requestId，超时重试不会重复）、
+//     点赞（本机优先）、删除自己的评论。
 // 喜欢数 / 评论点赞数的「叠加」思路与 H5 版相同：服务端返回的计数 + 本机还没同步上去的操作。
 const engine = require('../../../lib/engine')
 const store = require('../../../lib/store')
@@ -17,8 +19,8 @@ const PAGE_SIZE = 20
 const COMMENT_MAX = 300
 const COMMENT_MIN = 2
 const INTRO_PREVIEW = 90
-const INTENT_KEY = 'aura_catalog_intent'
 const CATALOG_URL = '/pages/catalog/catalog'
+const POST_TIMEOUT = 25000 // 云函数超时 20 秒，客户端多等一点，避免「其实发出去了却提示失败」
 const DETAIL_URL = '/pkg-perfume/pages/perfume/perfume?key='
 const MAX_STACK = 9 // 小程序页面栈最多 10 层；快满时用 redirectTo 打开相似香水
 
@@ -45,7 +47,7 @@ function isNetErr(err) {
 // 发布评论失败时给用户看的话
 function postErrorText(err) {
   const c = errCode(err)
-  if (c === 'rate_limited') return '发得有点快，稍后再试'
+  if (c === 'rate_limited') return (err && err.message) || '发得有点快，稍后再试'
   if (c === 'content_risky') return '内容未通过审核，请修改后再发'
   if (isNetErr(err)) return '网络不稳，评论没发出去，内容已保留'
   if (c === 'too_long') return `评论最多 ${COMMENT_MAX} 字，再精简一下吧`
@@ -67,7 +69,6 @@ Component({
     introText: '',
     introLong: false,
     introOpen: false,
-    buyUrl: '',
     similar: [],
 
     liked: false,
@@ -92,7 +93,7 @@ Component({
     canPost: false,
     posting: false,
     composerError: '',
-    composerHead: '',
+    composerHead: '发评论前，先给自己取个昵称',
     nickname: '',
     avatar: '',
     showProfile: false,
@@ -106,8 +107,8 @@ Component({
       this._stats = null // { likes, mine }（服务端为准，不含本机未同步的操作）
       this._comments = [] // 服务端返回的原始评论
       this._localLikes = new Map() // 本页点过的评论赞：id → 目标状态（同步完成后仍用它叠加，直到重新拉列表）
-      this._anchor = 0
-      this._page = 0
+      this._cursor = null // 下一页游标（服务端返回的 nextCursor）
+      this._postReq = null // { key, content, id }：发布失败后用同样内容重试时沿用同一个 requestId
       this._loadSeq = 0
       this._statsSeq = 0
       this._postAfterProfile = false
@@ -174,7 +175,6 @@ Component({
         introLong,
         introOpen: false,
         introText: introLong ? Array.from(intro).slice(0, INTRO_PREVIEW).join('') + '…' : intro,
-        buyUrl: (detail.p && detail.p.u) || '',
         similar: this._similarCards(),
         commentsOn,
         commentsReady: commentsOn && cloud.isEnabled(),
@@ -185,7 +185,7 @@ Component({
       this._offSynced = store.onSynced((res) => this._onSynced(res))
       if (cloud.isEnabled()) {
         this.loadStats()
-        if (commentsOn) this.loadComments(1)
+        if (commentsOn) this.loadComments(true)
       }
     },
 
@@ -216,9 +216,13 @@ Component({
       const tasks = []
       if (this._item && cloud.isEnabled()) {
         tasks.push(this.loadStats())
-        if (this.data.commentsOn) tasks.push(this.loadComments(1))
+        if (this.data.commentsOn) tasks.push(this.loadComments(true))
       }
-      return Promise.all(tasks).then(() => { wx.stopPullDownRefresh() }, () => { wx.stopPullDownRefresh() })
+      return Promise.all(tasks).then(() => {
+        wx.stopPullDownRefresh()
+        // 已经有内容时刷新失败，页面看起来没变化，用轻提示告诉用户
+        if (this.data.statsError || (this.data.commentsError && this._comments.length)) util.toast('刷新失败，请检查网络后再试')
+      }, () => { wx.stopPullDownRefresh() })
     },
 
     onReachBottom() {
@@ -281,11 +285,31 @@ Component({
     },
 
     onOwn() {
-      if (!this._key) return
-      const wasDisliked = store.isDisliked(this._key)
-      const on = store.toggleOwned(this._key)
+      if (!this._key) return Promise.resolve()
+      const key = this._key
+      if (store.isOwned(key)) {
+        // 移出香水库会影响推荐，先确认一下
+        return new Promise((resolve) => {
+          wx.showModal({
+            title: '移出香水库',
+            content: '移出后，推荐里将不再参考这瓶香。',
+            confirmText: '移出',
+            cancelText: '再想想',
+            success: (res) => resolve(!!(res && res.confirm)),
+            fail: () => resolve(false),
+          })
+        }).then((ok) => {
+          if (!ok || key !== this._key) return
+          store.setOwned(key, false)
+          this._syncMarks()
+          util.toast('已移出香水库')
+        })
+      }
+      const wasDisliked = store.isDisliked(key)
+      store.setOwned(key, true)
       this._syncMarks()
-      util.toast(on ? (wasDisliked ? '已放入香水库，并取消「不喜欢」' : '已放入香水库') : '已移出香水库')
+      util.toast(wasDisliked ? '已放入香水库，并取消「不喜欢」' : '已放入香水库')
+      return Promise.resolve()
     },
 
     onDislike() {
@@ -301,8 +325,7 @@ Component({
     onAccord(e) {
       const en = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.en
       if (!en) return
-      try { wx.setStorageSync(INTENT_KEY, { a: en }) } catch (err) { /* 存不了就只跳转 */ }
-      wx.switchTab({ url: CATALOG_URL })
+      util.openCatalog({ a: en })
     },
 
     onToggleIntro() {
@@ -311,16 +334,6 @@ Component({
       this.setData({
         introOpen: open,
         introText: open ? intro : Array.from(intro).slice(0, INTRO_PREVIEW).join('') + '…',
-      })
-    },
-
-    onCopyLink() {
-      const url = this.data.buyUrl
-      if (!url) return
-      wx.setClipboardData({
-        data: url,
-        success: () => util.toast('链接已复制，请粘贴到浏览器或京东 App 打开', 3000),
-        fail: () => util.toast('复制失败，请稍后再试'),
       })
     },
 
@@ -370,7 +383,12 @@ Component({
       return cloud.call('perfumeStats', { key }).then((data) => {
         if (seq !== this._statsSeq || key !== this._key) return
         const d = data || {}
-        this._stats = { likes: Number(d.likes) || 0, mine: !!(d.mine && d.mine.liked) }
+        const mine = (d.mine && typeof d.mine === 'object') ? d.mine : {}
+        this._stats = { likes: Number(d.likes) || 0, mine: !!mine.liked }
+        // 以服务端的「我对它的状态」校正本机（换过手机、在别处改过等）；本机有待同步的操作时以本机为准
+        if (typeof mine.liked === 'boolean') store.reconcile('liked', key, mine.liked)
+        if (typeof mine.owned === 'boolean') store.reconcile('owned', key, mine.owned)
+        if (typeof mine.disliked === 'boolean') store.reconcile('disliked', key, mine.disliked)
         if (this.data.statsError) this.setData({ statsError: false })
         this._syncMarks()
       }).catch(() => {
@@ -419,7 +437,7 @@ Component({
       const left = Math.max(0, total - comments.length)
       const next = Object.assign({
         comments,
-        commentsHead: `${total} 条 · 真实香友分享`,
+        commentsHead: total > 0 ? `${total} 条 · 真实香友分享` : '',
         moreText: left > 0 ? `查看更早的评论（还有 ${left} 条）` : '查看更早的评论',
       }, extra || {})
       this.setData(next)
@@ -429,47 +447,47 @@ Component({
       this.setData({ commentsTotal: Math.max(0, Number(total) || 0) })
     },
 
-    loadComments(page) {
+    // reset=true（默认）重新拉第一页；reset=false 用游标拉下一页
+    loadComments(reset) {
       if (!this._key || !cloud.isEnabled() || !this.data.commentsOn) return Promise.resolve()
       const key = this._key
-      const p = page && page > 1 ? page : 1
+      const first = reset !== false || !this._cursor
       const seq = ++this._loadSeq
-      const params = { key, page: p, limit: PAGE_SIZE }
-      if (p > 1 && this._anchor) params.anchor = this._anchor
+      const params = { key, limit: PAGE_SIZE }
+      if (!first) params.cursor = this._cursor
       this.setData({ commentsLoading: true, commentsError: '' })
       return cloud.call('listComments', params).then((data) => {
         if (seq !== this._loadSeq || key !== this._key) return
         const d = data || {}
         const items = Array.isArray(d.items) ? d.items : []
-        if (p === 1) {
+        if (first) {
           this._comments = items
           this._localLikes.clear()
-          this._anchor = Number(d.anchor) || 0
         } else {
           const seen = new Set(this._comments.map((c) => c.id))
           this._comments = this._comments.concat(items.filter((c) => !seen.has(c.id)))
         }
-        this._page = p
+        this._cursor = d.hasMore && d.nextCursor ? d.nextCursor : null
         this.setData({ commentsTotal: Math.max(Number(d.total) || 0, this._comments.length) })
-        this._renderComments({ commentsLoading: false, commentsHasMore: !!d.hasMore })
+        this._renderComments({ commentsLoading: false, commentsHasMore: !!this._cursor })
       }).catch(() => {
         if (seq !== this._loadSeq) return
         const next = {
           commentsLoading: false,
-          commentsError: p === 1 ? '评论没加载出来，可能是网络不稳' : '更早的评论没加载出来',
+          commentsError: first ? '评论没加载出来，可能是网络不稳' : '更早的评论没加载出来',
         }
-        if (p > 1) next.moreText = '加载失败，点击重试'
+        if (!first) next.moreText = '加载失败，点击重试'
         this.setData(next)
       })
     },
 
     onRetryComments() {
-      return this.loadComments(1)
+      return this.loadComments(true)
     },
 
     loadMore() {
-      if (this.data.commentsLoading) return Promise.resolve()
-      return this.loadComments((this._page || 1) + 1)
+      if (this.data.commentsLoading || !this._cursor) return Promise.resolve()
+      return this.loadComments(false)
     },
 
     onCommentLike(e) {
@@ -479,9 +497,8 @@ Component({
       if (!view) return
       const want = !view.liked
       this._localLikes.set(id, want)
-      // 本机记录与服务端可能不一致（例如换了手机）：先对齐再切换，确保这次操作一定进入同步队列
-      if (store.isCommentLiked(id) === want) store.setCommentLiked(id, !want)
-      store.setCommentLiked(id, want)
+      // 本机记录与服务端可能不一致（例如换了手机）：force 保证这次操作一定进入同步队列
+      store.setCommentLiked(id, want, { force: true })
       this._renderComments()
     },
 
@@ -561,10 +578,22 @@ Component({
       return this._post(content)
     },
 
+    _requestId(content) {
+      const r = this._postReq
+      if (r && r.key === this._key && r.content === content) return r.id
+      let id = Date.now().toString(36)
+      while (id.length < 24) id += Math.random().toString(36).slice(2)
+      id = id.replace(/[^a-z0-9]/gi, '').slice(0, 24)
+      this._postReq = { key: this._key, content, id }
+      return id
+    },
+
     _post(content) {
       const key = this._key
+      const requestId = this._requestId(content)
       this.setData({ posting: true, composerError: '' })
-      return cloud.call('createComment', { key, content }).then((data) => {
+      return cloud.call('createComment', { key, content, requestId }, { timeout: POST_TIMEOUT }).then((data) => {
+        this._postReq = null
         const item = data && data.item
         if (item && key === this._key) {
           this._comments = [item].concat(this._comments.filter((c) => c.id !== item.id))

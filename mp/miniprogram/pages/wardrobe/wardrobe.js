@@ -10,7 +10,7 @@ const cloud = require('../../lib/cloud')
 const util = require('../../lib/util')
 
 const DETAIL_URL = '/pkg-perfume/pages/perfume/perfume?key='
-const NEXT_COUNT = 4
+const NEXT_COUNT = 3 // 与网页版一致
 const TOP_ACCORDS = 3
 
 function itemsOf(keys) {
@@ -219,8 +219,9 @@ Component({
       util.toast('已取消不喜欢')
     },
 
+    // 去香库添加：带一个一次性提示（告诉用户在详情页点「＋ 放入香水库」），不改香库当前的筛选
     goCatalog() {
-      wx.switchTab({ url: '/pages/catalog/catalog' })
+      util.openCatalog(null, { hint: 'add' })
     },
 
     goHome() {

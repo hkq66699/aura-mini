@@ -1,4 +1,10 @@
 <view class="page catalog">
+  <!-- 从香水库「＋ 添加」过来时的一次性提示 -->
+  <view wx:if="{{addHint}}" class="add-hint" aria-role="status">
+    <text class="add-hint-text">找到你拥有的香，点开后在页面底部点「＋ 放入香水库」</text>
+    <view class="add-hint-close" hover-class="hit-hover" bindtap="onCloseHint" aria-role="button" aria-label="关闭提示">×</view>
+  </view>
+
   <!-- 搜索 -->
   <view class="search-box">
     <view class="search-icon" aria-hidden="true"></view>

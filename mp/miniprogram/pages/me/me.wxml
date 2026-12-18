@@ -1,12 +1,4 @@
 <view class="page me">
-  <!-- 品牌栏 -->
-  <view class="topbar">
-    <view class="brand">
-      <text class="brand-mark">A</text>
-      <text class="brand-name">我的</text>
-    </view>
-  </view>
-
   <!-- 个人卡片 -->
   <view class="me-card">
     <view class="me-ring"></view>
@@ -27,11 +19,11 @@
         <text class="stat-num">{{ownedCount}}</text>
         <text class="stat-label">香水库</text>
       </view>
-      <view class="stat stat-liked">
+      <view class="stat stat-liked" hover-class="tap-hover" bindtap="goLiked" aria-role="link" aria-label="喜欢 {{likedCount}} 瓶">
         <text class="stat-num">{{likedCount}}</text>
         <text class="stat-label">喜欢</text>
       </view>
-      <view class="stat stat-disliked">
+      <view class="stat stat-disliked" hover-class="tap-hover" bindtap="goWardrobe" aria-role="link" aria-label="不喜欢 {{dislikedCount}} 瓶，在香水库页查看">
         <text class="stat-num">{{dislikedCount}}</text>
         <text class="stat-label">不喜欢</text>
       </view>
@@ -48,6 +40,23 @@
     <view wx:if="{{syncRetry}}" class="sync-retry" hover-class="tap-hover" bindtap="onRetry" aria-role="button">
       <text class="sync-retry-btn">{{retrying ? '重试中…' : '立即重试'}}</text>
     </view>
+  </view>
+
+  <!-- 我喜欢的 -->
+  <view wx:if="{{liked.length}}" class="section liked-section" id="liked">
+    <view class="section-head">
+      <view>
+        <view class="eyebrow">喜欢</view>
+        <view class="title sec-title">我喜欢的</view>
+      </view>
+    </view>
+    <scroll-view class="recent-scroll" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
+      <view class="recent-row">
+        <view wx:for="{{liked}}" wx:key="k" class="recent-cell">
+          <perfume-card class="recent-card liked-card" item="{{item}}" bindtap="onCard" />
+        </view>
+      </view>
+    </scroll-view>
   </view>
 
   <!-- 最近浏览 -->
@@ -76,6 +85,9 @@
         <text class="about-label">{{item.label}}</text>
         <text class="about-value">{{item.value}}</text>
       </view>
+    </view>
+    <view wx:if="{{privacyOk}}" class="privacy-row" hover-class="tap-hover" bindtap="onPrivacy" aria-role="link">
+      <text>隐私保护指引</text><text class="privacy-arrow">›</text>
     </view>
     <view class="clear-btn" hover-class="tap-hover" bindtap="onClearRecent" aria-role="button">清除浏览记录</view>
   </view>

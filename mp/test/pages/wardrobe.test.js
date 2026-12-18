@@ -48,6 +48,9 @@ test('空状态：引导去香库 / 配香，不显示画像与推荐', async ()
 
   await p.tap('.empty-add')
   assert.deepEqual(mock.lastNavigation(), { type: 'switchTab', url: '/pages/catalog/catalog' })
+  // 只带「怎么添加」的一次性提示，不改香库筛选
+  assert.equal(mock.storage.get('aura_catalog_hint'), 'add')
+  assert.equal(mock.storage.has('aura_catalog_intent'), false)
   await p.tap('.empty-match')
   assert.deepEqual(mock.lastNavigation(), { type: 'switchTab', url: '/pages/home/home' })
 })
@@ -59,7 +62,7 @@ test('云端模式的空状态文案：跟随微信保存', async () => {
   assert.ok(p.text().includes('跟随你的微信自动保存'))
 })
 
-test('加入香水库后：计数、画像、我的香水卡片、4 支适合再试（排除已有与不喜欢）', async () => {
+test('加入香水库后：计数、画像、我的香水卡片、3 支适合再试（与网页版一致）（排除已有与不喜欢）', async () => {
   const p = await L.mountPage(ROUTE)
   const owned = K.slice(0, 3)
   const disliked = [K[5], K[6]]
@@ -85,15 +88,15 @@ test('加入香水库后：计数、画像、我的香水卡片、4 支适合再
   // H5 版已去掉缺口分析，这里也不显示
   for (const g of ins.gaps) assert.ok(!p.text().includes(g), '不应显示缺口分析：' + g)
 
-  // 适合再试：4 支，带理由与「放入香水库」，不含已有和不喜欢
-  assert.equal(p.findAll('.next-card').length, 4)
-  assert.deepEqual(nextKeys(p), ins.next.slice(0, 4).map((r) => r.item.k))
+  // 适合再试：3 支，带理由与「放入香水库」，不含已有和不喜欢
+  assert.equal(p.findAll('.next-card').length, 3)
+  assert.deepEqual(nextKeys(p), ins.next.slice(0, 3).map((r) => r.item.k))
   for (const k of nextKeys(p)) {
     assert.ok(!owned.includes(k), '推荐不应包含已有的 ' + k)
     assert.ok(!disliked.includes(k), '推荐不应包含不喜欢的 ' + k)
   }
   for (const r of p.data.next) assert.ok(r.reason.length > 4)
-  assert.equal(p.findAll('.next-card >>> .madd-hit').length, 4)
+  assert.equal(p.findAll('.next-card >>> .madd-hit').length, 3)
   assert.ok(p.text().includes('已排除你已有的 3 支与「不喜欢」的香'))
   // setData 只放精简字段
   const card = p.data.next[0].item
@@ -111,7 +114,7 @@ test('适合再试：点「＋ 放入香水库」立即加入并换一批；点�
   assert.equal(p.data.count, 3)
   assert.ok(ownedKeys(p).includes(first))
   assert.ok(!nextKeys(p).includes(first))
-  assert.equal(p.findAll('.next-card').length, 4)
+  assert.equal(p.findAll('.next-card').length, 3)
 
   const k = nextKeys(p)[0]
   await p.tap('.next-card >>> .mlink')
@@ -202,7 +205,7 @@ test('显示期间：别处的改动立即反映（含喜欢变化影响推荐�
   const st = () => m.store.getState()
   m.store.setLiked(K[7], true)
   await L.settle()
-  assert.deepEqual(nextKeys(p), engine.buildInsights(st().owned, st().disliked, st().liked).next.slice(0, 4).map((r) => r.item.k))
+  assert.deepEqual(nextKeys(p), engine.buildInsights(st().owned, st().disliked, st().liked).next.slice(0, 3).map((r) => r.item.k))
 
   // 在别处把它标成不喜欢（与香水库互斥）
   m.store.setDisliked(K[0], true)

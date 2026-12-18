@@ -37,7 +37,7 @@ const NETWORK_HINTS = /network|timeout|request:fail|errcode:-1|ERR_/i
 
 function call(action, data, opts) {
   const options = opts || {}
-  const timeout = options.timeout || 12000
+  const timeout = options.timeout || 12000 // 云函数自身超时 20 秒；需要更久的调用（发评论）显式传 timeout
   if (!enabled) return Promise.reject(new CloudError('local', '云同步未开启'))
   return new Promise((resolve, reject) => {
     let done = false

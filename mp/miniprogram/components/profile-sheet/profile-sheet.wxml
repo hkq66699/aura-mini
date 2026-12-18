@@ -23,8 +23,8 @@
     <view wx:if="{{error}}" class="ps-error" aria-role="alert">{{error}}</view>
 
     <view class="ps-actions">
-      <button class="btn btn-ghost ps-btn ps-cancel" hover-class="btn-hover" disabled="{{saving}}" bindtap="onClose">取消</button>
-      <button class="btn btn-primary ps-btn ps-save" hover-class="btn-hover" loading="{{saving}}" disabled="{{saving}}" bindtap="onSave">保存</button>
+      <view class="btn btn-ghost ps-btn ps-cancel {{saving ? 'is-disabled' : ''}}" hover-class="btn-hover" bindtap="onClose" aria-role="button">取消</view>
+      <view class="btn btn-primary ps-btn ps-save {{saving ? 'is-disabled' : ''}}" hover-class="btn-hover" bindtap="onSave" aria-role="button">{{saving ? '保存中…' : '保存'}}</view>
     </view>
   </view>
 </view>

@@ -25,7 +25,7 @@ beforeEach(() => {
 
 function useCloud() {
   mock = installWxMock({ backend: createBackend() })
-  m = L.freshModules({ config: { cloud: true } })
+  m = L.freshModules({ config: { cloud: true, FEATURES: { comments: true } } })
 }
 
 const aboutText = (p) => p.findAll('.about-row').map((n) => n.dom.textContent.replace(/\s+/g, ' ').trim())
@@ -378,4 +378,33 @@ test('静态检查：页面配置、文案与界面规范', () => {
     const rule = new RegExp(`\\.${cls}\\s*\\{[^}]*min-width:\\s*(\\d+)rpx`).exec(wxss)
     assert.ok(rule && Number(rule[1]) >= 88, `.${cls} 宽度热区应 ≥ 88rpx`)
   }
+})
+
+test('「喜欢」计数可点：滚到「我喜欢的」；「不喜欢」计数去香水库页', async () => {
+  const p = await L.mountPage(ROUTE)
+  await p.tap('.stat-liked')
+  assert.match(mock.lastToast(), /喜欢/)
+  assert.equal(p.find('.liked-section'), null)
+  m.store.setLiked(K[0], true)
+  m.store.setLiked(K[1], true)
+  await L.settle()
+  assert.equal(p.findAll('.liked-card').length, 2)
+  await p.tap('.stat-liked')
+  assert.equal(mock.scrolls[mock.scrolls.length - 1].selector, '#liked')
+  await p.tap('.stat-disliked')
+  assert.deepEqual(mock.lastNavigation(), { type: 'switchTab', url: '/pages/wardrobe/wardrobe' })
+})
+
+test('关于里有「隐私保护指引」入口（基础库支持时）', async () => {
+  let opened = 0
+  mock.wx.openPrivacyContract = (o) => { opened++; if (o && o.success) o.success({}) }
+  const p = await L.mountPage(ROUTE)
+  assert.match(p.find('.privacy-row').dom.textContent, /隐私保护指引/)
+  await p.tap('.privacy-row')
+  assert.equal(opened, 1)
+})
+
+test('纯本机模式下，没有昵称时的提示不提评论区', async () => {
+  const p = await L.mountPage(ROUTE)
+  assert.doesNotMatch(p.data.profileSub, /香友认识|评论/)
 })

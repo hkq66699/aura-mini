@@ -22,7 +22,7 @@
 .dyear { background: var(--forest-soft); color: var(--soft-text); }
 .dname { font-family: var(--serif); font-size: 56rpx; line-height: 1.25; color: var(--ink); }
 .dename { font-size: 26rpx; color: var(--muted); margin-top: 8rpx; letter-spacing: .02em; }
-.dcount { font-size: 24rpx; color: var(--muted); margin-top: 14rpx; }
+.dcount { font-size: 26rpx; color: var(--muted); margin-top: 14rpx; }
 
 /* 香调：视觉 56rpx，热区 88rpx */
 .daccords { display: flex; flex-wrap: wrap; column-gap: 12rpx; margin-top: 12rpx; }
@@ -36,13 +36,10 @@
 .accord-tip { font-size: 22rpx; color: var(--muted); }
 
 /* 购买链接（只能复制） */
-.dbuy { display: flex; align-items: center; flex-wrap: wrap; column-gap: 16rpx; margin-top: 8rpx; }
-.dbuy-btn { text-decoration: underline; margin-left: -8rpx; }
-.dbuy-note { font-size: 22rpx; color: var(--muted); }
 
 .stats-err { display: flex; align-items: center; gap: 12rpx; margin-top: 4rpx; }
-.stats-err-text { font-size: 24rpx; color: var(--muted); }
-.stats-retry { text-decoration: underline; }
+.stats-err-text { font-size: 26rpx; color: var(--muted); }
+.stats-retry { text-decoration: underline; min-width: 88rpx; justify-content: center; }
 
 /* 卡片块 */
 .block { margin-top: 28rpx; padding: 32rpx 28rpx; }
@@ -71,7 +68,7 @@
 
 /* 简介 */
 .intro { font-size: 26rpx; line-height: 1.85; color: var(--soft-text); white-space: pre-line; }
-.intro-toggle { margin-left: -8rpx; }
+.intro-toggle { margin-left: -8rpx; min-width: 88rpx; }
 
 /* 相似香水：横向滚动 */
 .similar { margin-top: 40rpx; }
@@ -84,22 +81,22 @@
 .comments-soon { padding: 48rpx 32rpx; text-align: center; font-size: 26rpx; color: var(--muted); }
 .composer { padding: 26rpx; }
 .composer-head { display: flex; align-items: center; justify-content: space-between; min-height: 56rpx; margin-bottom: 12rpx; }
-.composer-who { font-size: 24rpx; color: var(--muted); }
-.composer-edit { margin: -16rpx -8rpx -16rpx 0; }
+.composer-who { font-size: 26rpx; color: var(--muted); }
+.composer-edit { margin: -16rpx -8rpx -16rpx 0; min-width: 88rpx; justify-content: center; }
 .composer-input {
   display: block; width: 100%; min-height: 156rpx; padding: 20rpx 24rpx;
   border: 1rpx solid var(--line); border-radius: 24rpx; background: var(--paper);
   font-size: 28rpx; line-height: 1.7; color: var(--ink);
 }
 .composer-ph { color: var(--muted); font-size: 26rpx; }
-.composer-error { margin-top: 12rpx; font-size: 24rpx; color: var(--danger); }
+.composer-error { margin-top: 12rpx; font-size: 26rpx; color: var(--danger); }
 .composer-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 18rpx; }
 .composer-count { font-size: 24rpx; color: var(--muted); }
 .composer-btn { min-width: 160rpx; padding: 0 40rpx; }
 
 .comments-empty { padding: 40rpx 0 12rpx; text-align: center; font-size: 26rpx; color: var(--muted); }
 .comments-err { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8rpx; }
-.comments-retry { text-decoration: underline; }
+.comments-retry { text-decoration: underline; min-width: 88rpx; justify-content: center; }
 
 .comment-list { display: flex; flex-direction: column; gap: 18rpx; margin-top: 20rpx; }
 .comment-item { padding: 24rpx 26rpx 12rpx; }

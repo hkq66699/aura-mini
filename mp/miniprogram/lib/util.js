@@ -53,4 +53,18 @@ function cardOf(item) {
   }
 }
 
-module.exports = { imgUrl, genderZh, toast, timeAgo, debounce, cardOf }
+// 打开香库 Tab。Tab 页不能带参数，用「一次性意图」传筛选条件（香库 onShow 读取后立即删除）：
+//   intent：{ q, g, a, s }（字段见 pages/catalog/catalog.js），整体替换当前筛选；null = 保持原筛选
+//   opts.hint：'add' = 在香库顶部显示一次「怎么添加到香水库」的提示（与筛选无关，单独的一次性标记）
+const CATALOG_URL = '/pages/catalog/catalog'
+const CATALOG_INTENT_KEY = 'aura_catalog_intent'
+const CATALOG_HINT_KEY = 'aura_catalog_hint'
+function openCatalog(intent, opts) {
+  try {
+    if (intent && typeof intent === 'object') wx.setStorageSync(CATALOG_INTENT_KEY, intent)
+    if (opts && opts.hint) wx.setStorageSync(CATALOG_HINT_KEY, opts.hint)
+  } catch (e) { /* 存不了就只跳转 */ }
+  wx.switchTab({ url: CATALOG_URL })
+}
+
+module.exports = { imgUrl, genderZh, toast, timeAgo, debounce, cardOf, openCatalog, CATALOG_INTENT_KEY, CATALOG_HINT_KEY }

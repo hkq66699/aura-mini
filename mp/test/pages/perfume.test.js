@@ -14,10 +14,10 @@ const ROUTE = 'pkg-perfume/pages/perfume/perfume'
 const PAGE_DIR = path.join(L.MP_ROOT, 'pkg-perfume', 'pages', 'perfume')
 const INTENT_KEY = 'aura_catalog_intent'
 
-// 有金字塔、简介较长、有购买链接的一款
+// 有金字塔、简介较长的一款
 const ITEM = engine.ITEMS.find((x) => {
   const d = loadDetail(x.k)
-  return d.t && d.m && d.ba && d.i && d.i.length > 120 && d.p && d.p.u && (x.ae || []).length >= 2
+  return d.t && d.m && d.ba && d.i && d.i.length > 120 && (x.ae || []).length >= 2
 })
 const KEY = ITEM.k
 const DETAIL = loadDetail(KEY)
@@ -27,8 +27,8 @@ let mock, m, backend
 function setup({ cloud = false, features, offline = false } = {}) {
   backend = createBackend({ openid: 'user-a' })
   mock = installWxMock({ backend })
-  const config = { cloud }
-  if (features) config.FEATURES = features
+  // 评论区默认关闭（个人主体）；这里默认打开，测评论功能本身。默认关闭的行为单独测
+  const config = { cloud, FEATURES: features || { comments: true } }
   m = L.freshModules({ config })
   if (offline) mock.setOffline(true, { emit: false })
 }
@@ -156,12 +156,22 @@ describe('档案', () => {
     assert.deepEqual(mock.lastNavigation(), { type: 'switchTab', url: '/pages/catalog/catalog' })
   })
 
-  test('复制京东搜索链接：写剪贴板并提示到浏览器打开', async () => {
+  test('不放购买 / 导购链接（个人主体审核要求），也不写剪贴板', async () => {
     const p = await open()
-    assert.match(p.text(), /复制京东搜索链接/)
-    await p.tap('.dbuy-btn')
-    assert.deepEqual(mock.clipboard, [DETAIL.p.u])
-    assert.match(mock.lastToast(), /浏览器|京东/)
+    assert.equal(DETAIL.p, undefined, '小程序包里的详情数据不带购买链接')
+    assert.doesNotMatch(p.text(), /京东|购买|复制/)
+    assert.equal(p.find('.dbuy-btn'), null)
+    assert.deepEqual(mock.clipboard || [], [])
+  })
+
+  test('默认配置下评论区整体隐藏，不请求评论', async () => {
+    backend = createBackend({ openid: 'user-a' })
+    mock = installWxMock({ backend })
+    m = L.freshModules({ config: { cloud: true } })
+    const p = await open()
+    assert.equal(p.data.commentsOn, false)
+    assert.equal(p.find('.comments'), null)
+    assert.ok(!mock.actions().includes('listComments'))
   })
 
   test('分享卡片带香水名与详情路径', async () => {
@@ -174,6 +184,21 @@ describe('档案', () => {
 
 describe('标记：喜欢 / 香水库 / 不喜欢', () => {
   beforeEach(() => setup())
+
+  test('移出香水库前先确认；取消则不移出', async () => {
+    m.store.setOwned(KEY, true)
+    const p = await open()
+    mock.setModalConfirm(false)
+    await p.tap('.downed')
+    await L.settle()
+    assert.ok(m.store.isOwned(KEY))
+    assert.match(mock.modals[mock.modals.length - 1].title, /移出香水库/)
+    mock.setModalConfirm(true)
+    await p.tap('.downed')
+    await L.settle()
+    assert.equal(m.store.isOwned(KEY), false)
+    assert.equal(mock.lastToast(), '已移出香水库')
+  })
 
   test('三个按钮切换 store 与界面，香水库与不喜欢互斥', async () => {
     const p = await open()
@@ -282,7 +307,7 @@ describe('评论：云端', () => {
     assert.ok(mock.actions().includes('listComments'))
     const call = mock.calls.find((c) => c.action === 'listComments')
     assert.equal(call.key, KEY)
-    assert.equal(call.page, 1)
+    assert.equal(call.cursor, undefined, '第一页不带游标')
     assert.equal(call.limit, 20)
     assert.equal(p.findAll('.comment-item').length, 2)
     assert.match(p.text(), /2 条/)
@@ -296,9 +321,10 @@ describe('评论：云端', () => {
     assert.equal(p.findAll('.comment-avatar-img').length, 2) // 头像走 safe-image
   })
 
-  test('没有评论时的引导文案', async () => {
+  test('没有评论时的引导文案；不显示「0 条」', async () => {
     const p = await open()
     assert.match(p.text(), /还没有人评论这瓶香/)
+    assert.doesNotMatch(p.text(), /0 条/)
   })
 
   test('发评论：没有昵称时先弹出昵称设置，保存后自动发布并刷新统计', async () => {
@@ -374,9 +400,10 @@ describe('评论：云端', () => {
     assert.equal(p.findAll('.comment-item').length, 5)
     await L.fire(p.comp, '.composer-input', 'input', { value: '第六条评论' })
     await p.tap('.composer-btn')
-    assert.equal(mock.lastToast(), '发得有点快，稍后再试')
+    // 直接用服务端给的「多久后再试」
+    assert.match(mock.lastToast(), /发得太快啦，请 \d+ 秒后再试/)
     assert.equal(p.data.draft, '第六条评论')
-    assert.match(p.find('.composer-error').dom.textContent, /发得有点快/)
+    assert.match(p.find('.composer-error').dom.textContent, /发得太快/)
     assert.equal(p.findAll('.comment-item').length, 5)
     assert.equal(p.data.posting, false)
   })
@@ -476,7 +503,7 @@ describe('评论：云端', () => {
     assert.equal(mock.lastToast(), '评论已删除')
   })
 
-  test('分页：查看更早的评论（带 anchor，去重）', async () => {
+  test('分页：查看更早的评论（游标翻页，去重）', async () => {
     // 直接写库，避开限频
     const now = Date.now()
     for (let i = 0; i < 25; i++) { // 每条换一个用户发，避开限频
@@ -492,8 +519,7 @@ describe('评论：云端', () => {
     assert.match(p.find('.more-comments').dom.textContent, /查看更早的评论（还有 5 条）/)
     await p.tap('.more-comments')
     const call = mock.calls.filter((c) => c.action === 'listComments').pop()
-    assert.equal(call.page, 2)
-    assert.ok(call.anchor > 0)
+    assert.ok(call.cursor && call.cursor.t > 0 && call.cursor.id, '带上一页最后一条的游标')
     assert.equal(p.findAll('.comment-item').length, 25)
     assert.equal(p.data.commentsHasMore, false)
     assert.equal(p.find('.more-comments'), null)

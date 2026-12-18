@@ -2,18 +2,9 @@
 .me { padding-bottom: 64rpx; }
 .tap-hover { opacity: .78; }
 
-/* 品牌栏 */
-.topbar { display: flex; align-items: center; justify-content: space-between; min-height: 104rpx; }
-.brand { display: flex; align-items: center; gap: 12rpx; }
-.brand-mark {
-  display: flex; align-items: center; justify-content: center; width: 52rpx; height: 52rpx; border-radius: 16rpx;
-  background: var(--forest); color: var(--paper); font-family: var(--serif); font-size: 30rpx;
-}
-.brand-name { font-family: var(--serif); font-size: 34rpx; letter-spacing: .12em; color: var(--ink); }
-
 /* 个人卡片 */
 .me-card {
-  position: relative; margin-top: 16rpx; padding: 36rpx 32rpx 20rpx; border-radius: 44rpx;
+  position: relative; margin-top: 24rpx; padding: 36rpx 32rpx 20rpx; border-radius: 44rpx;
   background: var(--forest); color: var(--paper); overflow: hidden;
 }
 .me-ring {
@@ -46,7 +37,7 @@
   min-height: 112rpx; text-align: center;
 }
 .stat-num { font-family: var(--serif); font-size: 44rpx; line-height: 1.2; color: var(--paper); }
-.stat-label { font-size: 24rpx; color: var(--forest-soft); }
+.stat-label { font-size: 26rpx; color: var(--forest-soft); }
 
 /* 同步状态 */
 .sync-card {
@@ -59,7 +50,7 @@
 .sync-title { font-size: 28rpx; font-weight: 600; color: var(--forest); }
 .sync-offline .sync-title { color: var(--gold-text); }
 .sync-desc { font-size: 26rpx; line-height: 1.6; color: var(--soft-text); margin-top: 4rpx; }
-.sync-time { font-size: 24rpx; color: var(--muted); margin-top: 4rpx; }
+.sync-time { font-size: 26rpx; color: var(--muted); margin-top: 4rpx; }
 /* 「立即重试」视觉高 64rpx，外层热区撑到 88rpx */
 .sync-retry { flex-shrink: 0; display: flex; align-items: center; justify-content: center; min-height: 88rpx; min-width: 88rpx; }
 .sync-retry-btn {
@@ -89,3 +80,10 @@
   display: flex; align-items: center; justify-content: center; min-height: 88rpx; margin-top: 24rpx;
   border-radius: 24rpx; border: 1rpx solid var(--line); background: var(--app); color: var(--danger); font-size: 26rpx;
 }
+
+/* 隐私保护指引 */
+.privacy-row {
+  display: flex; align-items: center; justify-content: space-between; min-height: 88rpx;
+  border-bottom: 1rpx solid var(--line); font-size: 26rpx; color: var(--forest);
+}
+.privacy-arrow { font-size: 32rpx; color: var(--muted); }

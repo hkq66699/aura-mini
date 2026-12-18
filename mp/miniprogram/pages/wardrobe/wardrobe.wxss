@@ -2,15 +2,9 @@
 .wardrobe { padding-bottom: 64rpx; }
 .tap-hover { opacity: .78; }
 
-/* 品牌栏 */
-.topbar { display: flex; align-items: center; justify-content: space-between; min-height: 104rpx; }
-.brand { display: flex; align-items: center; gap: 12rpx; }
-.brand-mark {
-  display: flex; align-items: center; justify-content: center; width: 52rpx; height: 52rpx; border-radius: 16rpx;
-  background: var(--forest); color: var(--paper); font-family: var(--serif); font-size: 30rpx;
-}
-.brand-name { font-family: var(--serif); font-size: 34rpx; letter-spacing: .12em; color: var(--ink); }
-.brand-sub { font-size: 24rpx; color: var(--muted); }
+/* 顶部说明 + 数量 */
+.topbar { display: flex; align-items: center; justify-content: space-between; min-height: 88rpx; }
+.brand-sub { font-size: 26rpx; color: var(--muted); }
 .capsule {
   display: flex; align-items: center; min-height: 60rpx; padding: 0 24rpx; border-radius: 999rpx;
   background: var(--paper); border: 1rpx solid var(--line); color: var(--forest); font-size: 24rpx;
@@ -86,11 +80,11 @@
 
 /* 适合再试 */
 .next-list { display: flex; flex-direction: column; gap: 20rpx; }
-.tip { font-size: 24rpx; color: var(--muted); line-height: 1.6; margin-top: 20rpx; text-align: center; }
+.tip { font-size: 26rpx; color: var(--muted); line-height: 1.6; margin-top: 20rpx; text-align: center; }
 
 /* 不喜欢 */
 .dis-count { font-size: 24rpx; padding-bottom: 8rpx; }
-.dis-note { font-size: 24rpx; color: var(--muted); margin: -8rpx 0 16rpx; }
+.dis-note { font-size: 26rpx; color: var(--muted); margin: -8rpx 0 16rpx; }
 .dis-list { display: flex; flex-direction: column; gap: 16rpx; }
 .dis-row {
   display: flex; align-items: center; gap: 12rpx; background: var(--paper);

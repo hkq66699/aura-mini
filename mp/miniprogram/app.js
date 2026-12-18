@@ -9,6 +9,7 @@ App({
     store.pull().catch(() => {})
   },
   onShow() {
-    store.flush()
+    // 启动时没拉成功会在这里补拉；否则把待同步队列推上去
+    store.sync()
   },
 })

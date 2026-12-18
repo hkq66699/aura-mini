@@ -9,7 +9,7 @@ page {
   --forest-soft: #eaf0ea;
   --gold: #b39561;
   --gold-soft: #f3ecdd;
-  --gold-text: #84683a;
+  --gold-text: #7d6235;
   --ink: #1f2621;
   --soft-text: #4b534c;
   --muted: #666c64;
@@ -51,14 +51,15 @@ button::after { border: none; }
 .btn-gold { background: #e8d3a3; color: #2c2416; }
 .btn-ghost { background: var(--paper); color: var(--forest); border: 1rpx solid var(--line); }
 .btn-danger { background: var(--paper); color: var(--danger); border: 1rpx solid #e9cbc4; }
-.btn[disabled] { opacity: .5; }
+.btn[disabled], .btn.is-disabled { opacity: .5; }
 .btn-hover { opacity: .78; }
 .link-btn {
   display: inline-flex; align-items: center; gap: 8rpx; min-height: 88rpx; padding: 0 8rpx;
   font-size: 26rpx; color: var(--forest);
 }
 
-/* 标签 chips：视觉高 72rpx，点按热区用 padding 撑到 88rpx */
+/* 标签 chips：视觉高 72rpx。chip 本身的点按区只有 72rpx，可点的 chip 外面套一层 .chip-hit（≥ 88rpx 热区） */
+.chip-hit { display: inline-flex; align-items: center; min-height: 88rpx; min-width: 88rpx; }
 .chips { display: flex; flex-wrap: wrap; gap: 16rpx; }
 .chip {
   display: inline-flex; align-items: center; justify-content: center;

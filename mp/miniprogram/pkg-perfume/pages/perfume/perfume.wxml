@@ -3,8 +3,8 @@
   <view class="missing-mark">A</view>
   <view class="missing-title">没有找到这瓶香水</view>
   <view class="missing-text">小程序版收录了 1,000 款热门香水，可能这瓶不在其中。</view>
-  <button class="btn btn-primary missing-btn" hover-class="btn-hover" bindtap="goCatalog">去香库看看</button>
-  <button class="btn btn-ghost missing-btn missing-back" hover-class="btn-hover" bindtap="goBack">返回</button>
+  <view class="btn btn-primary missing-btn" hover-class="btn-hover" bindtap="goCatalog" aria-role="button">去香库看看</view>
+  <view class="btn btn-ghost missing-btn missing-back" hover-class="btn-hover" bindtap="goBack" aria-role="button">返回</view>
 </view>
 
 <view wx:elif="{{state === 'ok'}}" class="detail">
@@ -36,11 +36,6 @@
       </view>
       <view wx:if="{{accords.length}}" class="accord-tip">点香调，去香库看同类香水</view>
 
-      <view wx:if="{{buyUrl}}" class="dbuy">
-        <view class="link-btn dbuy-btn" hover-class="btn-hover" bindtap="onCopyLink" aria-role="button">复制京东搜索链接</view>
-        <text class="dbuy-note">复制后粘贴到浏览器或京东 App 打开</text>
-      </view>
-
       <view wx:if="{{statsError}}" class="stats-err">
         <text class="stats-err-text">喜欢数暂时没加载出来</text>
         <view class="link-btn stats-retry" hover-class="btn-hover" bindtap="onRetryStats" aria-role="button">重试</view>
@@ -50,7 +45,7 @@
     <!-- 已标记不喜欢 -->
     <view wx:if="{{disliked}}" class="card block dislike-note">
       <view class="dislike-title">已标记不喜欢</view>
-      <view class="dislike-text">标记后，这瓶香不会再被推荐，香调相近的香也会排得更靠后；可在「我的」里随时取消。</view>
+      <view class="dislike-text">标记后，这瓶香不会再被推荐，香调相近的香也会排得更靠后；可在「香水库」页随时取消。</view>
       <view class="link-btn dislike-undo" hover-class="btn-hover" bindtap="onDislike" aria-role="button">取消标记</view>
     </view>
 
@@ -98,7 +93,7 @@
     <view wx:if="{{commentsOn}}" class="comments" id="comments">
       <view class="block-title plain">
         <text class="block-name">香友评论</text>
-        <text wx:if="{{commentsReady}}" class="block-sub">{{commentsHead}}</text>
+        <text wx:if="{{commentsReady && commentsHead}}" class="block-sub">{{commentsHead}}</text>
       </view>
 
       <view wx:if="{{!commentsReady}}" class="card comments-soon">评论功能即将开放</view>
@@ -123,7 +118,7 @@
           <view wx:if="{{composerError}}" class="composer-error" aria-role="alert">{{composerError}}</view>
           <view class="composer-foot">
             <text class="composer-count">{{draftCount}}</text>
-            <button class="btn btn-primary composer-btn" hover-class="btn-hover" disabled="{{!canPost || posting}}" loading="{{posting}}" bindtap="onPost">{{posting ? '发布中…' : '发布'}}</button>
+            <view class="btn btn-primary composer-btn {{!canPost || posting ? 'is-disabled' : ''}}" hover-class="{{!canPost || posting ? 'none' : 'btn-hover'}}" bindtap="onPost" aria-role="button" aria-disabled="{{!canPost || posting}}">{{posting ? '发布中…' : '发布'}}</view>
           </view>
         </view>
 
@@ -156,7 +151,7 @@
           </view>
         </view>
 
-        <button wx:if="{{commentsHasMore}}" class="btn btn-ghost more-comments" hover-class="btn-hover" disabled="{{commentsLoading}}" bindtap="loadMore">{{commentsLoading ? '加载中…' : moreText}}</button>
+        <view wx:if="{{commentsHasMore}}" class="btn btn-ghost more-comments {{commentsLoading ? 'is-disabled' : ''}}" hover-class="btn-hover" bindtap="loadMore" aria-role="button">{{commentsLoading ? '加载中…' : moreText}}</view>
       </block>
     </view>
   </view>
@@ -171,7 +166,7 @@
       <text class="dact-icon">⊘</text>
       <text class="dact-text">{{disliked ? '已标记不喜欢' : '不喜欢'}}</text>
     </view>
-    <view class="downed {{owned ? 'on' : ''}}" hover-class="btn-hover" bindtap="onOwn" aria-role="button">{{owned ? '✓ 已在香水库' : '+ 放入香水库'}}</view>
+    <view class="downed {{owned ? 'on' : ''}}" hover-class="btn-hover" bindtap="onOwn" aria-role="button">{{owned ? '✓ 已在香水库' : '＋ 放入香水库'}}</view>
   </view>
 
   <profile-sheet

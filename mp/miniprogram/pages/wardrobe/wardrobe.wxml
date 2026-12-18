@@ -1,11 +1,7 @@
 <view class="page wardrobe">
-  <!-- 品牌栏 -->
+  <!-- 顶部：导航栏已有「香水库」标题，这里只放说明和数量 -->
   <view class="topbar">
-    <view class="brand">
-      <text class="brand-mark">A</text>
-      <text class="brand-name">香水库</text>
-      <text class="brand-sub">我拥有的香</text>
-    </view>
+    <text class="brand-sub">我拥有的香</text>
     <view class="capsule owned-count" aria-label="香水库共 {{countText}}">{{countText}}</view>
   </view>
 
@@ -93,7 +89,7 @@
       </view>
       <text class="sub dis-count">{{dislikedCountText}}</text>
     </view>
-    <view class="dis-note">这些香不会再出现在配香结果和推荐里。</view>
+    <view class="dis-note">这些香不会再出现在配香结果和推荐里，香调相近的香也会排得更靠后。</view>
     <view class="dis-list">
       <view wx:for="{{disliked}}" wx:key="k" class="dis-row">
         <view class="dis-main" hover-class="tap-hover" data-key="{{item.k}}" bindtap="onRow" aria-role="link" aria-label="查看 {{item.n}}">

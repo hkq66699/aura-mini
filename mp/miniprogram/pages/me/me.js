@@ -1,4 +1,4 @@
-// 我的（Tab 页）：头像昵称、香水库 / 喜欢 / 不喜欢计数、同步状态、最近浏览、关于、清除浏览记录。
+// 我的（Tab 页）：头像昵称、香水库 / 喜欢 / 不喜欢计数、同步状态、我喜欢的、最近浏览、关于（含隐私保护指引）、清除浏览记录。
 // 对应 H5 版 src/views/MeView.vue 中仍然适用的部分。差异：
 //   · 身份跟随微信自动识别，没有账号相关的入口；昵称头像通过 profile-sheet 底部弹层设置；
 //   · 只保留本版本提供的功能相关的设置；
@@ -14,8 +14,7 @@ const DETAIL_URL = '/pkg-perfume/pages/perfume/perfume?key='
 const WARDROBE_URL = '/pages/wardrobe/wardrobe'
 const DEFAULT_NICK = '香友'
 const RECENT_SHOW = 10
-// 「清除浏览记录」的兜底标记：store 暂未提供 clearRecent 时，记下清除那一刻的浏览列表，之后只显示新浏览的香
-const CLEARED_KEY = 'aura_mp_me_recent_cleared_v1'
+const LIKED_SHOW = 20
 
 function fmtNum(n) {
   return String(n || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
@@ -23,37 +22,6 @@ function fmtNum(n) {
 
 function commentsOn() {
   return !(config.FEATURES && config.FEATURES.comments === false)
-}
-
-function readCleared() {
-  try {
-    const v = wx.getStorageSync(CLEARED_KEY)
-    return Array.isArray(v) && v.length ? v : null
-  } catch (e) {
-    return null
-  }
-}
-
-function writeCleared(list) {
-  try {
-    if (list && list.length) wx.setStorageSync(CLEARED_KEY, list)
-    else wx.removeStorageSync(CLEARED_KEY)
-  } catch (e) { /* 存储异常时只影响兜底显示 */ }
-}
-
-// 清除之后的浏览列表 = 新浏览的香（在前）+ 清除时那份列表的剩余部分（在后，保持原顺序）。
-// 从末尾往前剥掉「按原顺序出现在清除列表里」的部分，剩下的就是清除之后新浏览的。
-function visibleRecent(recent, cleared) {
-  if (!cleared) return recent
-  let end = recent.length
-  let lastPos = Infinity
-  while (end > 0) {
-    const pos = cleared.indexOf(recent[end - 1])
-    if (pos < 0 || pos >= lastPos) break
-    lastPos = pos
-    end--
-  }
-  return recent.slice(0, end)
 }
 
 // 同步状态卡片（纯函数，测试可直接对照）
@@ -126,6 +94,8 @@ Component({
     retrying: false,
     recent: [],
     recentCount: 0,
+    liked: [],
+    privacyOk: false,
     about: [],
     sheetShow: false,
     sheetHint: '',
@@ -193,8 +163,9 @@ Component({
         patch.rawNickname = nick
         patch.hasNickname = !!nick
         patch.avatar = avatar
-        if (!nick) patch.profileSub = '设置头像和昵称，让香友认识你'
-        else patch.profileSub = s.cloud && commentsOn() ? '评论区会展示这个头像和昵称' : '我的香氛档案'
+        const social = s.cloud && commentsOn()
+        if (!nick) patch.profileSub = social ? '设置头像和昵称，让香友认识你' : '给自己取个昵称吧'
+        else patch.profileSub = social ? '评论区会展示这个头像和昵称' : '我的香氛档案'
         patch.sheetHint = s.cloud
           ? (commentsOn() ? '头像和昵称会在评论区展示' : '')
           : '昵称保存在这台手机上'
@@ -210,11 +181,8 @@ Component({
 
       const recentSig = (s.recent || []).join(',')
       if (force || recentSig !== prev.recent) {
-        const cleared = typeof store.clearRecent === 'function' ? null : readCleared()
-        const keys = visibleRecent(s.recent || [], cleared)
-        if (cleared && !keys.length && !(s.recent || []).length) writeCleared(null)
         const cards = []
-        for (const k of keys) {
+        for (const k of s.recent || []) {
           const it = engine.BY_KEY.get(k)
           if (it) cards.push(util.cardOf(it))
           if (cards.length >= RECENT_SHOW) break
@@ -223,9 +191,23 @@ Component({
         patch.recentCount = cards.length
       }
 
-      if (force || s.cloud !== prev.cloud) patch.about = aboutView(s.cloud)
+      const likedSig = (s.liked || []).join(',')
+      if (force || likedSig !== prev.liked) {
+        const cards = []
+        for (const k of s.liked || []) {
+          const it = engine.BY_KEY.get(k)
+          if (it) cards.push(util.cardOf(it))
+          if (cards.length >= LIKED_SHOW) break
+        }
+        patch.liked = cards
+      }
 
-      this._sig = { profile: profileSig, recent: recentSig, cloud: s.cloud }
+      if (force || s.cloud !== prev.cloud) {
+        patch.about = aboutView(s.cloud)
+        patch.privacyOk = typeof wx !== 'undefined' && typeof wx.openPrivacyContract === 'function'
+      }
+
+      this._sig = { profile: profileSig, recent: recentSig, liked: likedSig, cloud: s.cloud }
       if (Object.keys(patch).length) this.setData(patch)
     },
 
@@ -245,6 +227,21 @@ Component({
 
     goWardrobe() {
       wx.switchTab({ url: WARDROBE_URL })
+    },
+
+    // 「喜欢」计数：滚到下方「我喜欢的」；还没有喜欢的香时提示去哪里点
+    goLiked() {
+      if (!this.data.likedCount) {
+        util.toast('在香水详情页点「♡ 喜欢」，会收在这里')
+        return
+      }
+      wx.pageScrollTo({ selector: '#liked', duration: 250 })
+    },
+
+    // 隐私保护指引（微信官方页面，内容在小程序管理后台填写）
+    onPrivacy() {
+      if (typeof wx.openPrivacyContract !== 'function') return
+      wx.openPrivacyContract({ fail: () => util.toast('暂时打不开，稍后再试') })
     },
 
     onCard(e) {
@@ -287,12 +284,7 @@ Component({
           cancelText: '再想想',
           success: (res) => {
             if (!res || !res.confirm) { resolve(false); return }
-            if (typeof store.clearRecent === 'function') {
-              store.clearRecent()
-              writeCleared(null)
-            } else {
-              writeCleared(store.getState().recent)
-            }
+            store.clearRecent()
             this._refresh(store.getState(), true)
             util.toast('已清除浏览记录')
             resolve(true)

@@ -385,9 +385,27 @@ describe('createComment', () => {
     assert.equal(commentsOf().length, 0)
     assert.equal(stat(KEY), undefined)
   })
-  it('内容安全：review 视为通过', async () => {
+  it('内容安全：review（需人工复核）按不通过处理，只有 pass 才放行', async () => {
     be.setSecCheck('review')
-    await ok({ action: 'createComment', key: KEY, content: '边缘内容' })
+    await err({ action: 'createComment', key: KEY, content: '边缘内容' }, 'content_risky')
+    assert.equal(commentsOf().length, 0)
+  })
+  it('requestId 幂等：超时后用同一个 requestId 重试，只有一条评论、计数只加一次', async () => {
+    const rid = 'abcdefghij0123456789'
+    const first = (await ok({ action: 'createComment', key: KEY, content: '只发一次', requestId: rid })).item
+    assert.equal(first.id, rid)
+    const again = (await ok({ action: 'createComment', key: KEY, content: '只发一次', requestId: rid })).item
+    assert.equal(again.id, first.id)
+    assert.equal(commentsOf().length, 1)
+    assert.equal((await ok({ action: 'perfumeStats', key: KEY })).comments, 1)
+    // 别人拿同一个 requestId 不能冒领
+    be.setOpenid(B)
+    await err({ action: 'createComment', key: KEY, content: '冒领', requestId: rid }, 'invalid')
+    be.setOpenid(A)
+    // 格式不对的 requestId 忽略（照常发出，自动 _id）
+    const loose = (await ok({ action: 'createComment', key: KEY, content: '格式不对的 id', requestId: 'x/../y' })).item
+    assert.notEqual(loose.id, 'x/../y')
+    assert.equal(commentsOf().length, 2)
   })
   it('内容安全：接口异常 → sec_check_unavailable，宁可发不出去', async (t) => {
     t.mock.method(console, 'error', () => {})
@@ -456,39 +474,53 @@ describe('listComments', () => {
     await err({ action: 'listComments' }, 'invalid')
     await err({ action: 'listComments', key: '../x' }, 'invalid')
   })
-  it('倒序分页，limit 默认 20、最大 50，page 非法时按 1', async () => {
+  // 按游标一页页往下翻，返回每页结果
+  async function pages(key, limit, max = 20) {
+    const out = []
+    let cursor
+    for (let n = 0; n < max; n++) {
+      const r = await ok(Object.assign({ action: 'listComments', key, limit }, cursor ? { cursor } : {}))
+      out.push(r)
+      if (!r.hasMore) break
+      cursor = r.nextCursor
+    }
+    return out
+  }
+  it('倒序 + 游标翻页，limit 默认 20、最大 50', async () => {
     seedComments(KEY, 60)
     seedComments(KEY2, 3) // 不同香水互不影响
     let r = await ok({ action: 'listComments', key: KEY })
-    assert.equal(r.page, 1)
     assert.equal(r.limit, 20)
     assert.equal(r.items.length, 20)
     assert.equal(r.items[0].content, '第 59 条')
     assert.equal(r.items[19].content, '第 40 条')
     assert.equal(r.hasMore, true)
-    assert.equal(typeof r.anchor, 'number')
+    assert.equal(r.nextCursor.id, r.items[19].id)
+    assert.equal(r.nextCursor.t, r.items[19].createdAt)
     r = await ok({ action: 'listComments', key: KEY, limit: 500 })
     assert.equal(r.limit, 50)
     assert.equal(r.items.length, 50)
-    r = await ok({ action: 'listComments', key: KEY, limit: 0, page: 'abc' })
+    r = await ok({ action: 'listComments', key: KEY, limit: 0 })
     assert.equal(r.limit, 1)
-    assert.equal(r.page, 1)
-    r = await ok({ action: 'listComments', key: KEY, page: 3, limit: 20 })
-    assert.equal(r.items.length, 20)
-    assert.equal(r.hasMore, false)
-    assert.equal(r.items[19].content, '第 0 条')
-    r = await ok({ action: 'listComments', key: KEY, page: 4, limit: 20 })
-    assert.deepEqual(r.items, [])
-    assert.equal(r.hasMore, false)
+    const all = await pages(KEY, 20)
+    assert.equal(all.length, 3)
+    assert.equal(all[2].items[19].content, '第 0 条')
+    assert.equal(all[2].hasMore, false)
+    assert.equal(all[2].nextCursor, null)
+  })
+  it('游标参数非法 → invalid', async () => {
+    await err({ action: 'listComments', key: KEY, cursor: { t: 'x', id: 'abc' } }, 'invalid')
+    await err({ action: 'listComments', key: KEY, cursor: { t: 1, id: '../x' } }, 'invalid')
   })
   it('total 是这支香水的评论总数，hasMore 在恰好整页时为 false', async () => {
     seedComments(KEY, 40)
-    const p2 = await ok({ action: 'listComments', key: KEY, page: 2 })
-    assert.equal(p2.total, 40)
-    assert.equal(p2.items.length, 20)
-    assert.equal(p2.hasMore, false)
+    const all = await pages(KEY, 20)
+    assert.equal(all.length, 2)
+    assert.equal(all[1].total, 40)
+    assert.equal(all[1].items.length, 20)
+    assert.equal(all[1].hasMore, false)
   })
-  it('anchor：第一页之后的新评论不会挤动第二页', async () => {
+  it('游标：翻页期间有新评论或删除，后面的页不错位、不重复', async () => {
     seedComments(KEY, 30)
     const p1 = await ok({ action: 'listComments', key: KEY, limit: 10 })
     assert.equal(p1.items[0].content, '第 29 条')
@@ -498,30 +530,23 @@ describe('listComments', () => {
     be.setOpenid('oC-third-user')
     await ok({ action: 'createComment', key: KEY, content: '新评论2' })
     be.setOpenid(A)
-    const p2 = await ok({ action: 'listComments', key: KEY, limit: 10, page: 2, anchor: p1.anchor })
-    assert.equal(p2.anchor, p1.anchor)
+    const p2 = await ok({ action: 'listComments', key: KEY, limit: 10, cursor: p1.nextCursor })
     assert.equal(p2.items[0].content, '第 19 条')
     assert.equal(p2.items[9].content, '第 10 条')
     const seen = new Set(p1.items.map((i) => i.id))
     assert.ok(p2.items.every((i) => !seen.has(i.id)), '翻页不重复')
     assert.equal(p2.total, 32, 'total 反映最新总数')
-    const p3 = await ok({ action: 'listComments', key: KEY, limit: 10, page: 3, anchor: p1.anchor })
+    const p3 = await ok({ action: 'listComments', key: KEY, limit: 10, cursor: p2.nextCursor })
     assert.equal(p3.items.length, 10)
+    assert.equal(p3.items[9].content, '第 0 条')
     assert.equal(p3.hasMore, false)
-    // 不带 anchor 时第二页会因为新评论而偏移
-    const shifted = await ok({ action: 'listComments', key: KEY, limit: 10, page: 2 })
-    assert.equal(shifted.items[0].content, '第 21 条')
     // 新的第一页能看到新评论
     const fresh = await ok({ action: 'listComments', key: KEY, limit: 10 })
     assert.deepEqual(fresh.items.slice(0, 2).map((i) => i.content).sort(), ['新评论1', '新评论2'])
   })
   it('同一毫秒的评论排序稳定、翻页不重复不遗漏', async () => {
     seedComments(KEY, 25, { step: 0 })
-    const all = []
-    for (let p = 1; p <= 3; p++) {
-      const r = await ok({ action: 'listComments', key: KEY, limit: 10, page: p })
-      all.push(...r.items.map((i) => i.id))
-    }
+    const all = (await pages(KEY, 10)).flatMap((r) => r.items.map((i) => i.id))
     assert.equal(all.length, 25)
     assert.equal(new Set(all).size, 25)
   })

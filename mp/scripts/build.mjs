@@ -1,6 +1,7 @@
 // 生成小程序里由 H5 版共享过来的代码与数据（生成物会提交到仓库，开发者工具打开 mp/ 即可运行，无需先构建）：
 //   miniprogram/lib/engine.js                配香引擎 + 1,000 支香水轻量索引 + 香料图谱（esbuild 打包为 CommonJS）
-//   miniprogram/pkg-perfume/data/detail-XX.js 详情长文本（金字塔、简介、购买链接），放在详情分包里，16 片按需 require
+//   miniprogram/pkg-perfume/data/detail-XX.js 详情长文本（金字塔、简介），放在详情分包里，16 片按需 require
+//     （网页版的购买链接字段 p 不进小程序包：个人主体不做导购，也不在包里带外部交易链接）
 //   miniprogram/images/tab/*.png             底部 Tab 图标（小程序 tabBar 只支持本地 png/jpg）
 // 并检查主包 / 分包体积是否在微信限制内（单包 ≤ 2 MB）。
 // 用法：node scripts/build.mjs          生成
@@ -64,8 +65,9 @@ emit(path.join(MINI, 'lib/engine.js'), HEADER + POLYFILL + result.outputFiles[0]
 const GEN = path.join(ROOT, 'src/data/generated')
 const shardFiles = fs.readdirSync(GEN).filter((f) => /^detail-\d+\.json$/.test(f)).sort()
 for (const f of shardFiles) {
-  const json = fs.readFileSync(path.join(GEN, f), 'utf8')
-  emit(path.join(MINI, 'pkg-perfume/data', f.replace(/\.json$/, '.js')), `${HEADER}module.exports = ${json}\n`)
+  const shard = JSON.parse(fs.readFileSync(path.join(GEN, f), 'utf8'))
+  for (const k of Object.keys(shard)) delete shard[k].p
+  emit(path.join(MINI, 'pkg-perfume/data', f.replace(/\.json$/, '.js')), `${HEADER}module.exports = ${JSON.stringify(shard)}\n`)
 }
 // 小程序的 require 只认静态路径：用 switch 列出 16 片，进入详情时只执行用到的那一片
 const cases = shardFiles.map((f, i) => `    case ${i}: return require('./${f.replace(/\.json$/, '.js')}')`).join('\n')

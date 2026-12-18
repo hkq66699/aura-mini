@@ -58,7 +58,7 @@
 .brief-quote { font-family: var(--serif); font-size: 30rpx; line-height: 1.65; margin-bottom: 20rpx; color: var(--ink); }
 .brief-pills { display: flex; flex-wrap: wrap; gap: 12rpx; }
 .pill.grey { background: var(--app); color: var(--soft-text); border: 1rpx solid var(--line); }
-.conf-note { margin-top: 20rpx; font-size: 24rpx; line-height: 1.6; color: var(--muted); }
+.conf-note { margin-top: 20rpx; font-size: 26rpx; line-height: 1.6; color: var(--muted); }
 .sub-title { display: flex; align-items: baseline; justify-content: space-between; gap: 16rpx; margin: 36rpx 4rpx 18rpx; }
 .sub-title-main { font-family: var(--serif); font-size: 32rpx; color: var(--ink); }
 .sub-title-note { flex-shrink: 0; font-size: 24rpx; color: var(--muted); }
@@ -79,7 +79,7 @@
 .manual-head-actions .link-btn { min-width: 88rpx; justify-content: center; }
 .field { margin-bottom: 20rpx; }
 .field-label { display: flex; align-items: baseline; gap: 12rpx; font-size: 26rpx; font-weight: 600; color: var(--ink); margin-bottom: 4rpx; }
-.field-hint { font-weight: 400; font-size: 24rpx; color: var(--muted); }
+.field-hint { font-weight: 400; font-size: 26rpx; color: var(--muted); }
 .field-chips { gap: 0 12rpx; }
 .more-tags { margin: 4rpx 0 28rpx; border-top: 1rpx dashed var(--line); }
 .more-toggle {

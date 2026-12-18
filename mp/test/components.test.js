@@ -429,7 +429,7 @@ describe('测试工具', () => {
     assert.equal(mock.cloudInits[0].env, 'test-env')
     assert.equal(m.store.isOwned('x'), false, '新的 mock 存储 + 新 store')
     assert.equal(m.config.IMAGE_BASE, '', '上一次的 config 覆盖不残留')
-    assert.equal(m.config.FEATURES.comments, true)
+    assert.equal(m.config.FEATURES.comments, false, '评论区默认关闭（个人主体不开放 UGC）')
   })
 
   test('wx-mock：存储、弹窗、操作菜单、剪贴板', async () => {
