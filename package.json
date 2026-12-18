@@ -1,13 +1,19 @@
 {
   "name": "aura-mini",
-  "version": "2026.12.17",
+  "version": "2026.12.18",
   "private": true,
   "type": "module",
   "description": "AURA 香氛小程序版 — 火山引擎 IGA Pages",
   "scripts": {
+    "predev": "node scripts/split_data.mjs",
     "dev": "vite --host 0.0.0.0 --port 5173",
+    "dev:mock": "node scripts/split_data.mjs && vite --config scripts/dev-api/vite.mock.config.js",
+    "prebuild": "node scripts/split_data.mjs",
     "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0 --port 4173"
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "data:split": "node scripts/split_data.mjs",
+    "calibrate": "node scripts/calibrate_fit.mjs",
+    "e2e:local": "node scripts/e2e_local.mjs"
   },
   "dependencies": {
     "@iga-pages/data": "^1.0.2",

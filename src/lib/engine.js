@@ -185,14 +185,92 @@ export function targetFromProfile(profile) {
   return { pos, neg }
 }
 
+// ---------------------------------------------------------------- 质量分（REC-04）
+// 贝叶斯评分：评分人数少的香向全库均分收缩，避免「3 人打 9.8 分」或纯热门霸榜；
+// 热门度只计一次且权重很低，给冷门好香留出曝光。
 const POP_DEN = Math.log1p(DATA.max_rc || 1)
+const RATED = ITEMS.filter((it) => it.r && it.rc)
+const BAYES_C = RATED.reduce((s, it) => s + it.r, 0) / (RATED.length || 1)
+const BAYES_M = (() => {
+  const arr = RATED.map((it) => it.rc).sort((a, b) => a - b)
+  return arr.length ? arr[Math.floor(arr.length * 0.25)] : 50
+})()
+const RC_MEDIAN = (() => {
+  const arr = ITEMS.map((it) => it.rc || 0).sort((a, b) => a - b)
+  return arr[Math.floor(arr.length / 2)] || 0
+})()
+
+export function bayesRating(item) {
+  const v = item.rc || 0
+  const R = item.r || BAYES_C
+  return (v / (v + BAYES_M)) * R + (BAYES_M / (v + BAYES_M)) * BAYES_C
+}
 
 function qualityScore(item) {
   const pop = Math.log1p(item.rc || 0) / POP_DEN
-  return 0.20 * ((item.r || 0) / 10) + 0.08 * pop + 0.06 * pop
+  return 0.22 * (bayesRating(item) / 10) + 0.04 * pop
 }
 
-export function scoreAll(profile) {
+// ---------------------------------------------------------------- 偏好向量（REC-02 / REC-05）
+// 不喜欢 → 负向惩罚；喜欢、已拥有 → 弱正反馈（喜欢权重低于拥有）
+export const DISLIKE_PENALTY = 0.24
+const OWNED_BONUS = 0.06
+const LIKED_BONUS = 0.035
+
+function cosine(a, an, b, bn) {
+  let dot = 0
+  for (let j = 0; j < a.length; j++) if (a[j] && b[j]) dot += a[j] * b[j]
+  return dot / (an * bn)
+}
+
+function aggregate(keys) {
+  const agg = new Float32Array(ACCORD_LIST.length)
+  const vecs = []
+  for (const k of keys || []) {
+    const it = BY_KEY.get(k)
+    if (!it) continue
+    const c = vecOf(it)
+    vecs.push(c)
+    for (let j = 0; j < agg.length; j++) agg[j] += c.v[j]
+  }
+  let n2 = 0
+  for (let j = 0; j < agg.length; j++) n2 += agg[j] * agg[j]
+  return { v: agg, norm: Math.sqrt(n2) + 1e-6, vecs, count: vecs.length }
+}
+
+export function buildPrefs({ ownedKeys = [], dislikedKeys = [], likedKeys = [] } = {}) {
+  const disliked = new Set(dislikedKeys)
+  const owned = new Set(ownedKeys)
+  return {
+    ownedSet: owned,
+    dislikedSet: disliked,
+    neg: aggregate(dislikedKeys),
+    own: aggregate(ownedKeys.filter((k) => !disliked.has(k))),
+    like: aggregate(likedKeys.filter((k) => !disliked.has(k) && !owned.has(k))),
+  }
+}
+
+// 与「不喜欢」的相似度：取与单支最像的 & 与整体负向量的均值，点掉几支同调香后同类会明显下沉
+export function dislikeSimilarity(item, prefs) {
+  if (!prefs?.neg?.count) return 0
+  const { v, norm } = vecOf(item)
+  let maxCos = 0
+  for (const d of prefs.neg.vecs) maxCos = Math.max(maxCos, cosine(v, norm, d.v, d.norm))
+  const aggCos = cosine(v, norm, prefs.neg.v, prefs.neg.norm)
+  return 0.5 * maxCos + 0.5 * aggCos
+}
+
+function prefAdjust(item, prefs) {
+  if (!prefs) return 0
+  const { v, norm } = vecOf(item)
+  let adj = 0
+  if (prefs.neg.count) adj -= DISLIKE_PENALTY * dislikeSimilarity(item, prefs)
+  if (prefs.own.count) adj += OWNED_BONUS * cosine(v, norm, prefs.own.v, prefs.own.norm)
+  if (prefs.like.count) adj += LIKED_BONUS * cosine(v, norm, prefs.like.v, prefs.like.norm)
+  return adj
+}
+
+export function scoreAll(profile, prefs = null) {
   const { pos, neg } = targetFromProfile(profile)
   const t = new Float32Array(ACCORD_LIST.length)
   const p = new Float32Array(ACCORD_LIST.length)
@@ -209,6 +287,7 @@ export function scoreAll(profile) {
   }
   const pn = Math.sqrt(pn2) || 1
   const scores = new Float64Array(ITEMS.length)
+  const fits = new Float64Array(ITEMS.length)
   for (let i = 0; i < ITEMS.length; i++) {
     const item = ITEMS[i]
     const { v, norm } = vecOf(item)
@@ -221,17 +300,23 @@ export function scoreAll(profile) {
       for (let j = 0; j < p.length; j++) if (p[j] && v[j]) pd += p[j] * v[j]
       pen = Math.min(1, Math.max(0, pd / (norm * pn) / 2.5)) * 0.10
     }
-    scores[i] = 0.66 * acc + qualityScore(item) - pen
+    fits[i] = acc
+    scores[i] = 0.66 * acc + qualityScore(item) - pen + prefAdjust(item, prefs)
   }
-  return { scores, pos, neg }
+  return { scores, fits, pos, neg }
 }
 
-function selectWithBrand(pairs, limit) {
-  const picked = [], skipped = [], brands = new Map()
+function selectDiverse(pairs, limit, { maxPerBrand = 1, maxPerAccord = 99 } = {}) {
+  const picked = [], skipped = [], brands = new Map(), accords = new Map()
   for (const pair of pairs) {
     const brand = pair.item.b || ''
-    if (brand && (brands.get(brand) || 0) >= 1) { skipped.push(pair); continue }
+    const main = pair.item.ae?.[0] || ''
+    if ((brand && (brands.get(brand) || 0) >= maxPerBrand) || (main && (accords.get(main) || 0) >= maxPerAccord)) {
+      skipped.push(pair)
+      continue
+    }
     brands.set(brand, (brands.get(brand) || 0) + 1)
+    accords.set(main, (accords.get(main) || 0) + 1)
     picked.push(pair)
     if (picked.length >= limit) break
   }
@@ -244,16 +329,22 @@ function selectWithBrand(pairs, limit) {
   return picked
 }
 
-function withMatches(picked) {
-  if (!picked.length) return []
-  const scores = picked.map((p) => p.score)
-  const top = Math.max(...scores), low = Math.min(...scores)
-  const span = top - low
-  return picked.map((p) => ({
-    item: p.item,
-    score: p.score,
-    match: Math.round(84 + 10 * (span < 1e-6 ? 0 : (p.score - low) / span)),
-  }))
+// ---------------------------------------------------------------- 契合度（REC-01）
+// 不再把每批结果硬映射到 84–94%：改用「穿搭目标香调 × 香水香调」的绝对余弦相似度分档，
+// 阈值由 scripts/calibrate_fit.mjs 对 4 组速配 + 2,000 组随机标签离线校准（见 docs），所有来源与批次口径一致。
+export const FIT_LEVELS = [
+  { min: 0.8, level: 'high', label: '高契合' },
+  { min: 0.68, level: 'mid', label: '较契合' },
+  { min: -1, level: 'low', label: '可以一试' },
+]
+
+export function fitOf(acc) {
+  const lv = FIT_LEVELS.find((l) => acc >= l.min) || FIT_LEVELS[FIT_LEVELS.length - 1]
+  return { level: lv.level, label: lv.label }
+}
+
+function withFit(picked) {
+  return picked.map((p) => ({ item: p.item, score: p.score, fit: fitOf(p.fit ?? 0), explore: !!p.explore }))
 }
 
 export function reasonFor(profile, item, pos) {
@@ -265,38 +356,52 @@ export function reasonFor(profile, item, pos) {
   const occ = (profile.occasions || []).slice(0, 2).join('、')
   if (zh) {
     const cue = `${style}${palette ? ' · ' + palette : ''}`
-    return `${cue} → ${zh}香调最合拍${occ ? `，也更贴${occ}的场合` : ''}。`
+    return `${cue} → 命中${zh}香调${occ ? `，也贴${occ}的场合` : ''}。`
   }
   const kws = profile.mood_keywords || []
   return `整体气息与${kws.length ? `“${kws.slice(0, 2).join('、')}”的气质` : `“${style}”的风格`}不冲突，作为备选很稳。`
 }
 
-export function matchProfile(profile, { ownedKeys = [], dislikedKeys = [] } = {}) {
-  const { scores, pos } = scoreAll(profile)
-  const ownedSet = new Set(ownedKeys)
-  const dislikedSet = new Set(dislikedKeys)
+// 结果页 3 支：前 2 支取综合分最高（同品牌最多 1 支），第 3 位留给「小众探索」：
+// 契合度不低于第 1 名 85%、评分人数低于全库中位数的高分香；找不到时按综合分补位。
+export function matchProfile(profile, { ownedKeys = [], dislikedKeys = [], likedKeys = [] } = {}) {
+  const prefs = buildPrefs({ ownedKeys, dislikedKeys, likedKeys })
+  const { scores, fits, pos } = scoreAll(profile, prefs)
+  const { ownedSet, dislikedSet } = prefs
 
   // 1) 从我的香水库里挑
   const ownedPairs = []
   for (const k of ownedKeys) {
     const idx = INDEX_OF.get(k)
     if (idx === undefined || dislikedSet.has(k)) continue
-    ownedPairs.push({ item: ITEMS[idx], score: scores[idx] })
+    ownedPairs.push({ item: ITEMS[idx], score: scores[idx], fit: fits[idx] })
   }
   ownedPairs.sort((a, b) => b.score - a.score)
-  const owned = withMatches(selectWithBrand(ownedPairs, 3))
+  const owned = withFit(selectDiverse(ownedPairs, 3))
     .map((r) => ({ ...r, reason: reasonFor(profile, r.item, pos) }))
 
-  // 2) 全库补 3 支（排除已有和不喜欢，同品牌最多 1 个）
+  // 2) 全库补 3 支（排除已有和不喜欢，同品牌最多 1 个，同主香调最多 2 个）
   const allPairs = []
   for (let i = 0; i < ITEMS.length; i++) {
     const item = ITEMS[i]
     if (ownedSet.has(item.k) || dislikedSet.has(item.k)) continue
-    allPairs.push({ item, score: scores[i] })
+    allPairs.push({ item, score: scores[i], fit: fits[i] })
   }
   allPairs.sort((a, b) => b.score - a.score)
-  const catalog = withMatches(selectWithBrand(allPairs.slice(0, 600), 3))
-    .map((r) => ({ ...r, reason: reasonFor(profile, r.item, pos) }))
+  const pool = allPairs.slice(0, 600)
+  const main = selectDiverse(pool, 2, { maxPerAccord: 2 })
+  const usedBrands = new Set(main.map((p) => p.item.b))
+  const usedKeys = new Set(main.map((p) => p.item.k))
+  const topFit = Math.max(...main.map((p) => p.fit), 0)
+  let explore = pool.find((p) => !usedKeys.has(p.item.k) && !usedBrands.has(p.item.b)
+    && (p.item.rc || 0) < RC_MEDIAN && bayesRating(p.item) >= BAYES_C && p.fit >= topFit * 0.85)
+  if (explore) explore = { ...explore, explore: true }
+  else explore = selectDiverse(pool.filter((p) => !usedKeys.has(p.item.k) && !usedBrands.has(p.item.b)), 1)[0]
+  const catalog = withFit([...main, ...(explore ? [explore] : [])])
+    .map((r) => ({
+      ...r,
+      reason: r.explore ? `小众探索位：${reasonFor(profile, r.item, pos)}` : reasonFor(profile, r.item, pos),
+    }))
 
   return { owned, catalog, pos, profile }
 }
@@ -307,13 +412,11 @@ export function similarPerfumes(item, n = 6) {
   for (const other of ITEMS) {
     if (other.k === item.k) continue
     const { v, norm } = vecOf(other)
-    let dot = 0
-    for (let j = 0; j < v.length; j++) if (v[j] && base.v[j]) dot += v[j] * base.v[j]
-    const cos = dot / (norm * base.norm)
-    list.push({ item: other, score: 0.8 * cos + 0.2 * ((other.r || 0) / 10) + 0.05 * (Math.log1p(other.rc || 0) / POP_DEN) })
+    const cos = cosine(v, norm, base.v, base.norm)
+    list.push({ item: other, score: 0.8 * cos + 0.2 * (bayesRating(other) / 10) + 0.03 * (Math.log1p(other.rc || 0) / POP_DEN) })
   }
   list.sort((a, b) => b.score - a.score)
-  const picked = selectWithBrand(list.slice(0, 200), n)
+  const picked = selectDiverse(list.slice(0, 200), n)
   return picked.map((p) => p.item)
 }
 
@@ -326,12 +429,14 @@ function archetypeOf(en) {
   return '气味探索者'
 }
 
-export function buildInsights(ownedKeys, dislikedKeys = []) {
+// 「适合再试」（REC-03）：0.7 × 相似延续 + 0.3 × 互补/新鲜度，再做香调多样性 rerank
+// （同品牌最多 1 支、同主香调最多 2 支）；喜欢过的香作为弱正反馈并入画像（REC-05），不喜欢做负向惩罚。
+export function buildInsights(ownedKeys, dislikedKeys = [], likedKeys = []) {
   const ownedItems = ownedKeys.map((k) => BY_KEY.get(k)).filter(Boolean)
   const empty = { total: 0, archetype: '', summary: '', topAccords: [], gaps: [], next: [] }
   if (!ownedItems.length) return empty
-  const dislikedSet = new Set(dislikedKeys)
-  const ownedSet = new Set(ownedKeys)
+  const prefs = buildPrefs({ ownedKeys, dislikedKeys, likedKeys })
+  const { ownedSet, dislikedSet } = prefs
   const cnt = {}
   for (const it of ownedItems) {
     const seen = new Set()
@@ -347,7 +452,6 @@ export function buildInsights(ownedKeys, dislikedKeys = []) {
     en, zh: ACCORD_ZH[en] || en, value, percent: Math.round((value / maxV) * 100),
   }))
   const n = ownedItems.length
-  const zhName = (en) => ACCORD_ZH[en] || en
   const names = topAccords.slice(0, 2).map((a) => a.zh).join('与')
   const summary = `你的香水库共 ${n} 瓶，以${names || '多元香调'}为核心。`
   const archetype = archetypeOf(topAccords[0]?.en || '')
@@ -360,40 +464,45 @@ export function buildInsights(ownedKeys, dislikedKeys = []) {
   if (n >= 3 && rich >= n * 0.8) gaps.push('你的收藏整体偏秋冬与浓郁，日常通勤可以加一支轻盈的柑橘或麝香调平衡。')
   const floral = sum(['floral', 'rose', 'jasmine', 'powdery'])
   if (floral === 0) gaps.push('花香位是空白：约会或正式场合可以补一支玫瑰、白花或粉感花香。')
-  const bold = sum(['leather', 'oud', 'smoky', 'tobacco'])
-  if (n >= 3 && bold === 0) gaps.push('想尝试个性表达时，可以看看皮革、烟熏或沉香调的香水。')
   if (!gaps.length) gaps.push('香调覆盖面不错，可以围绕你最常穿的风格继续扩展。')
 
-  // 聚合香调向量 → 全库反推下一瓶
+  // 画像 = 已拥有 + 0.5 × 喜欢
   const agg = new Float32Array(ACCORD_LIST.length)
-  for (const it of ownedItems) {
-    const { v } = vecOf(it)
-    for (let j = 0; j < agg.length; j++) agg[j] += v[j]
-  }
+  for (const c of prefs.own.vecs) for (let j = 0; j < agg.length; j++) agg[j] += c.v[j]
+  for (const c of prefs.like.vecs) for (let j = 0; j < agg.length; j++) agg[j] += 0.5 * c.v[j]
   let an2 = 0
   for (let j = 0; j < agg.length; j++) an2 += agg[j] * agg[j]
-  const an = Math.sqrt(an2) || 1
+  const an = Math.sqrt(an2) + 1e-6
+  const coverage = new Set(ownedItems.flatMap((it) => (it.ae || []).slice(0, 3)))
+
   const list = []
   for (let i = 0; i < ITEMS.length; i++) {
     const item = ITEMS[i]
     if (ownedSet.has(item.k) || dislikedSet.has(item.k)) continue
     const { v, norm } = vecOf(item)
-    let dot = 0
-    for (let j = 0; j < v.length; j++) if (v[j] && agg[j]) dot += v[j] * agg[j]
-    const cos = dot / (norm * an)
-    list.push({ item, score: 0.72 * cos + qualityScore(item) + 0.02 })
+    const sim = cosine(v, norm, agg, an)
+    const top = (item.ae || []).slice(0, 3)
+    const novelty = top.length ? top.filter((a) => !coverage.has(a)).length / top.length : 0
+    // 互补项：有新香调，但又不能与画像完全无关（避免「为了新而新」）
+    const complement = novelty * Math.min(1, sim / 0.35)
+    const blend = 0.7 * sim + 0.3 * complement
+    const score = 0.72 * blend + qualityScore(item) - DISLIKE_PENALTY * dislikeSimilarity(item, prefs)
+    list.push({ item, score, fit: sim, novelty })
   }
   list.sort((a, b) => b.score - a.score)
-  const picked = withMatches(selectWithBrand(list.slice(0, 600), 4))
+  const picked = withFit(selectDiverse(list.slice(0, 600), 4, { maxPerAccord: 2 }))
   const ownedAcc = ownedItems.map((it) => ({ it, acc: new Set((it.ae || []).slice(0, 3)) }))
   const next = picked.map((r) => {
-    const mine = new Set((r.item.ae || []).slice(0, 3))
+    const mine = (r.item.ae || []).slice(0, 3)
+    const fresh = mine.filter((a) => !coverage.has(a)).map((a) => ACCORD_ZH[a] || a)
     let reason = '与你香水库的整体香调结构接近，是自然的延伸。'
     for (const o of ownedAcc) {
-      const shared = [...mine].filter((a) => o.acc.has(a))
+      const shared = mine.filter((a) => o.acc.has(a))
       if (shared.length) {
         const zh = shared.slice(0, 2).map((a) => ACCORD_ZH[a] || a).join('、')
-        reason = `和你香水库里的「${o.it.n}」共享${zh}香调，气质一脉相承。`
+        reason = fresh.length
+          ? `延续「${o.it.n}」的${zh}，又补上你香水库里少见的${fresh.slice(0, 2).join('、')}。`
+          : `和你香水库里的「${o.it.n}」共享${zh}香调，气质一脉相承。`
         break
       }
     }

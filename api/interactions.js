@@ -1,5 +1,6 @@
 // AURA 香水互动接口：喜欢 / 拥有（香水库） / 不喜欢
-// GET  /api/interactions?perfumeKey=xxx  返回这瓶香的统计 + 当前用户的互动列表
+// GET  /api/interactions?perfumeKey=xxx  只返回这瓶香的统计 + 当前用户对这一瓶的状态（STB-04：不再拉全量列表）
+// GET  /api/interactions                  （兼容旧版前端）返回当前用户全部互动列表，新前端改用 /api/me/state
 // POST /api/interactions                  action=toggleLike|setLike|toggleOwned|setOwned|toggleDislike|setDislike
 import { create, get, list, update, remove } from '@iga-pages/data'
 import {
@@ -35,6 +36,15 @@ async function countOfKind(kind, perfumeKey) {
   return page.TotalCount || 0
 }
 
+export async function userState(uid) {
+  const [liked, owned, disliked] = await Promise.all([
+    keysOfKind(KINDS.like, uid),
+    keysOfKind(KINDS.owned, uid),
+    keysOfKind(KINDS.dislike, uid),
+  ])
+  return { liked, owned, disliked }
+}
+
 export async function GET(request) {
   try {
     const url = new URL(request.url)
@@ -42,26 +52,23 @@ export async function GET(request) {
     let auth = null
     try { auth = await getAuth(request) } catch (e) { logError('interactions.auth', e) }
 
-    const out = {
-      stats: { likes: 0, owned: 0 },
-      user: { liked: [], owned: [], disliked: [] },
-    }
     if (perfumeKey) {
-      const [likes, owned] = await Promise.all([
+      const uid = auth?.user?.id
+      const [likes, owned, mine] = await Promise.all([
         countOfKind(KINDS.like, perfumeKey),
         countOfKind(KINDS.owned, perfumeKey),
+        uid
+          ? Promise.all([
+            findOne(KINDS.like, uid, perfumeKey),
+            findOne(KINDS.owned, uid, perfumeKey),
+            findOne(KINDS.dislike, uid, perfumeKey),
+          ]).then(([l, o, d]) => ({ liked: !!l, owned: !!o, disliked: !!d }))
+          : null,
       ])
-      out.stats = { likes, owned }
+      return json({ stats: { likes, owned }, mine })
     }
-    if (auth) {
-      const uid = auth.user.id
-      const [liked, owned, disliked] = await Promise.all([
-        keysOfKind(KINDS.like, uid),
-        keysOfKind(KINDS.owned, uid),
-        keysOfKind(KINDS.dislike, uid),
-      ])
-      out.user = { liked, owned, disliked }
-    }
+    const out = { stats: { likes: 0, owned: 0 }, user: { liked: [], owned: [], disliked: [] } }
+    if (auth) out.user = await userState(auth.user.id)
     return json(out)
   } catch (e) {
     logError('interactions.get', e)

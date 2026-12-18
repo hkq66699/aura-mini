@@ -7,10 +7,12 @@
           <div class="auth-brand">
             <span class="auth-mark">A</span>
             <div>
-              <div class="eyebrow">AURA MEMBERS</div>
+              <div class="eyebrow">AURA 香友</div>
               <h2 class="serif">{{ auth.modalMode === 'login' ? '登录你的香氛档案' : '加入 AURA 香友' }}</h2>
             </div>
           </div>
+
+          <p v-if="pendingHint" class="auth-pending">{{ pendingHint }}</p>
 
           <div class="auth-tabs">
             <button :class="{ on: auth.modalMode === 'login' }" @click="switchMode('login')">登录</button>
@@ -68,13 +70,20 @@
 </template>
 
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { auth, closeAuth, login, register } from '@/lib/auth.js'
 
 const form = reactive({ username: '', nickname: '', password: '', confirm: '' })
 const error = ref('')
 const loading = ref(false)
+const pendingHint = computed(() => {
+  const a = auth.pendingAction
+  if (!a) return ''
+  if (a.type === 'likePerfume') return '登录后会自动帮你点亮「喜欢」，不用再点一次'
+  if (a.type === 'likeComment') return '登录后会自动帮你给这条评论点赞'
+  return ''
+})
 
 watch(() => auth.modalOpen, (open) => {
   if (open) {
@@ -110,7 +119,9 @@ async function submit() {
     form.password = ''
     form.confirm = ''
   } catch (e) {
-    error.value = e?.message || '操作失败，请稍后再试'
+    error.value = e?.code === 'timeout' || e?.code === 'network'
+      ? '网络不太稳定，没有连上服务器，请稍后再试'
+      : (e?.message || '操作失败，请稍后再试')
   } finally {
     loading.value = false
   }
@@ -129,11 +140,11 @@ async function submit() {
   border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(20, 28, 22, .22);
 }
 .auth-close {
-  position: absolute; right: 14px; top: 14px; width: 32px; height: 32px; border-radius: 50%;
+  position: absolute; right: 10px; top: 10px; width: 44px; height: 44px; border-radius: 50%;
   border: 1px solid var(--line); background: #f7f4ee; display: grid; place-items: center;
   color: var(--soft-text); cursor: pointer;
 }
-.auth-brand { display: flex; align-items: center; gap: 12px; padding-right: 30px; }
+.auth-brand { display: flex; align-items: center; gap: 12px; padding-right: 40px; }
 .auth-mark {
   width: 42px; height: 52px; border: 1px solid var(--gold); border-radius: 50% 50% 44% 44%;
   display: grid; place-items: center; font-family: var(--serif); font-size: 20px; color: var(--gold);
@@ -145,17 +156,17 @@ async function submit() {
   background: #f1eee7; padding: 4px; border-radius: 13px;
 }
 .auth-tabs button {
-  border: 0; background: transparent; padding: 9px 0; border-radius: 10px;
-  font-size: 13px; color: var(--muted); cursor: pointer; font-weight: 500;
+  border: 0; background: transparent; min-height: 44px; padding: 0; border-radius: 10px;
+  font-size: 14px; color: var(--muted); cursor: pointer; font-weight: 500;
 }
 .auth-tabs button.on { background: var(--paper); color: var(--forest); box-shadow: 0 2px 8px rgba(33, 48, 38, .08); }
 .auth-form { display: grid; gap: 11px; }
 .auth-form label { display: grid; gap: 5px; }
-.auth-form label span { font-size: 11px; color: var(--soft-text); font-weight: 600; }
+.auth-form label span { font-size: 13px; color: var(--soft-text); font-weight: 600; }
 .auth-form label span i { font-style: normal; font-weight: 400; color: var(--muted); }
 .auth-form input {
-  width: 100%; height: 44px; border: 1px solid var(--line); background: #fff; border-radius: 12px;
-  padding: 0 13px; font-size: 13px; color: var(--ink); outline: none;
+  width: 100%; height: 46px; border: 1px solid var(--line); background: #fff; border-radius: 12px;
+  padding: 0 13px; font-size: 16px; color: var(--ink); outline: none;
 }
 .auth-form input:focus { border-color: var(--forest); }
 .auth-error {
@@ -163,5 +174,6 @@ async function submit() {
   padding: 8px 10px; line-height: 1.5;
 }
 .auth-submit { width: 100%; padding: 13px 16px; margin-top: 2px; }
-.auth-note { font-size: 10px; color: var(--muted); line-height: 1.65; margin-top: 13px; text-align: center; }
+.auth-pending { margin-top: 14px; font-size: 13px; line-height: 1.6; color: #6b4f1f; background: #fbf3e6; border: 1px solid rgba(179, 149, 97, .35); border-radius: 12px; padding: 9px 12px; }
+.auth-note { font-size: 12px; color: var(--muted); line-height: 1.65; margin-top: 13px; text-align: center; }
 </style>

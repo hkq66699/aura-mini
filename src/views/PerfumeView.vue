@@ -1,10 +1,10 @@
 <template>
   <div v-if="item" class="detail">
     <div class="dtop">
-      <button class="round-btn" @click="goBack"><AppIcon name="left" /></button>
+      <button class="round-btn" aria-label="返回" @click="goBack"><AppIcon name="left" /></button>
       <span class="dtop-title">香水档案</span>
       <div class="more-wrap">
-        <button class="round-btn" :class="{ disliked }" title="更多" @click="showMore = !showMore">
+        <button class="round-btn" :class="{ disliked }" aria-label="更多" @click="showMore = !showMore">
           <AppIcon name="more" />
         </button>
       </div>
@@ -14,13 +14,12 @@
       <button class="more-item" :class="{ danger: disliked }" @click="onDislike">
         <AppIcon name="heart" /> {{ disliked ? '取消「不喜欢」' : '不喜欢这瓶香' }}
       </button>
-      <p class="more-note">标记后会在推荐里减少相似香，可在「我的」里随时取消。</p>
+      <p class="more-note">标记后，这瓶香不会再被推荐，香调相近的香也会排得更靠后；可在「我的」里随时取消。</p>
     </div>
 
     <div class="dcontent">
       <div class="dmedia">
-        <img v-if="item.img && !broken" :src="imgUrl(item)" :alt="item.n" @error="broken = true" />
-        <div v-else class="dfallback">{{ item.n.slice(0, 1) }}</div>
+        <SafeImage :src="imgUrl(item)" :alt="item.n" :text="item.n" loading="eager" />
         <span v-if="item.r" class="drating"><b>{{ item.r }}</b><i>分</i></span>
       </div>
 
@@ -36,24 +35,33 @@
           <span v-for="(a, i) in item.a || []" :key="a" :class="{ first: i === 0 }">{{ a }}</span>
         </div>
         <p class="drating-count" v-if="item.rc">已有 {{ item.rc.toLocaleString() }} 人评分<template v-if="item.f"> · {{ item.f }}</template></p>
-        <a v-if="item.p?.u" class="dshop-link" :href="item.p.u" target="_blank" rel="noopener">
-          <AppIcon name="bag" /> {{ item.p?.v ? '京东已核商品，查看参考价' : '去京东搜同款' }} <AppIcon name="arrow" />
+        <a v-if="detail.p?.u" class="dshop-link" :href="detail.p.u" target="_blank" rel="noopener">
+          <AppIcon name="bag" /> {{ detail.p?.v ? '京东已核商品，查看参考价' : '去京东搜同款' }} <AppIcon name="arrow" />
         </a>
       </section>
 
-      <section class="card block" v-if="item.t || item.m || item.ba">
-        <div class="block-title"><span>香调金字塔</span><small>FRAGRANCE PYRAMID</small></div>
-        <div class="pyramid">
-          <div class="pyramid-row"><label>前调</label><p>{{ item.t || '—' }}</p></div>
-          <div class="pyramid-row"><label>中调</label><p>{{ item.m || '—' }}</p></div>
-          <div class="pyramid-row"><label>后调</label><p>{{ item.ba || '—' }}</p></div>
-        </div>
+      <section v-if="detailState === 'loading'" class="card block detail-skel">
+        <div class="skeleton sk-line"></div><div class="skeleton sk-line short"></div><div class="skeleton sk-line"></div>
       </section>
+      <section v-else-if="detailState === 'error'" class="card block detail-err">
+        <p>香调详情没加载出来，可能是网络不稳。</p>
+        <button class="btn-ghost" @click="fetchDetail(item.k)">重新加载</button>
+      </section>
+      <template v-else>
+        <section class="card block" v-if="detail.t || detail.m || detail.ba">
+          <div class="block-title"><span>香调金字塔</span><small>前 · 中 · 后调</small></div>
+          <div class="pyramid">
+            <div class="pyramid-row"><label>前调</label><p>{{ detail.t || '—' }}</p></div>
+            <div class="pyramid-row"><label>中调</label><p>{{ detail.m || '—' }}</p></div>
+            <div class="pyramid-row"><label>后调</label><p>{{ detail.ba || '—' }}</p></div>
+          </div>
+        </section>
 
-      <section class="card block" v-if="item.i">
-        <div class="block-title"><span>关于这瓶香</span><small>STORY</small></div>
-        <p class="intro">{{ item.i }}</p>
-      </section>
+        <section class="card block" v-if="detail.i">
+          <div class="block-title"><span>关于这瓶香</span><small>香水故事</small></div>
+          <p class="intro">{{ detail.i }}</p>
+        </section>
+      </template>
 
       <!-- 香友评论区 -->
       <section class="comments" id="comments">
@@ -89,8 +97,11 @@
           </template>
         </div>
 
-        <div v-if="commentsLoading" class="comments-empty">评论加载中…</div>
-        <div v-else-if="commentsError" class="comments-empty">{{ commentsError }}</div>
+        <div v-if="commentsLoading && !comments.length" class="comments-empty">评论加载中…</div>
+        <div v-else-if="commentsError && !comments.length" class="comments-empty">
+          {{ commentsError }}
+          <button class="link-btn underline" @click="loadComments(item.k)">重试</button>
+        </div>
         <div v-else-if="!comments.length" class="comments-empty">还没有人评论这瓶香，来写第一条吧。</div>
         <ul v-else class="comment-list">
           <li v-for="c in comments" :key="c.id" class="card comment-item">
@@ -100,22 +111,25 @@
                 <b>{{ c.author?.nickname || '香友' }}</b>
                 <span>{{ timeAgo(c.createdAt) }}</span>
               </div>
-              <button v-if="c.canDelete" class="comment-del" title="删除我的评论" @click="deleteComment(c)">
+              <button v-if="c.canDelete" class="comment-del icon-btn" aria-label="删除我的评论" :disabled="c.deleting" @click="deleteComment(c)">
                 <AppIcon name="trash" />
               </button>
             </div>
             <p class="comment-text">{{ c.content }}</p>
             <div class="comment-foot">
-              <button class="comment-like" :class="{ on: c.likedByMe }" @click="likeComment(c)">
+              <button class="comment-like" :class="{ on: c.likedByMe }" :aria-label="c.likedByMe ? '取消点赞' : '点赞'" @click="likeComment(c)">
                 <AppIcon name="heart" /> {{ c.likeCount ? c.likeCount : '赞' }}
               </button>
             </div>
           </li>
         </ul>
+        <button v-if="commentsHasMore" class="btn-ghost btn-block more-comments" :disabled="commentsLoading" @click="loadMoreComments">
+          {{ commentsLoading ? '加载中…' : (commentsError ? '加载失败，点击重试' : `查看更早的评论（还有 ${Math.max(0, commentsTotal - comments.length)} 条）`) }}
+        </button>
       </section>
 
       <section class="similar">
-        <div class="block-title plain"><span>气味相近的香</span><small>SIMILAR SCENTS</small></div>
+        <div class="block-title plain"><span>气味相近的香</span><small>相似香调</small></div>
         <div class="similar-scroll no-scrollbar">
           <div v-for="s in similar" :key="s.k" class="sim-item">
             <PerfumeCard :item="s" :owned="inWardrobe(s.k)" />
@@ -126,13 +140,13 @@
 
     <!-- 底部操作栏 -->
     <div class="dbottom">
-      <button class="dact" :class="{ on: liked }" :disabled="likedBusy" title="喜欢这瓶香" @click="onLikePerfume">
+      <button class="dact" :class="{ on: liked }" :aria-label="liked ? '取消喜欢' : '喜欢这瓶香'" @click="onLikePerfume">
         <AppIcon name="heart" /><span>喜欢 {{ likeCount || '' }}</span>
       </button>
       <button class="dwardrobe" :class="{ owned }" @click="onToggleWardrobe">
         <AppIcon :name="owned ? 'check' : 'plus'" />{{ owned ? '已在香水库' : '加入香水库' }}
       </button>
-      <button class="dcomment" title="查看评论" @click="scrollToComments">
+      <button class="dcomment" @click="scrollToComments">
         <AppIcon name="comment" /> 评论 {{ commentsTotal || '' }}
       </button>
     </div>
@@ -147,30 +161,50 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PerfumeCard from '@/components/PerfumeCard.vue'
+import SafeImage from '@/components/SafeImage.vue'
 import AppIcon from '@/components/AppIcon.vue'
-import { BY_KEY, imgUrl, genderZh } from '@/data/index.js'
+import { BY_KEY, imgUrl, genderZh, loadDetail } from '@/data/index.js'
 import { similarPerfumes } from '@/lib/engine.js'
 import { store, inWardrobe, addWardrobe, removeWardrobe, toggleDislike, pushRecent, toast } from '@/lib/store.js'
-import { auth, openAuth, apiFetch, togglePerfumeLike } from '@/lib/auth.js'
+import {
+  auth, openAuth, apiFetch, togglePerfumeLike, setCommentLike, pendingOpsFor, onSynced,
+} from '@/lib/auth.js'
 
 const route = useRoute()
 const router = useRouter()
-const broken = ref(false)
 const showMore = ref(false)
 const item = computed(() => BY_KEY.get(String(route.params.key || '')))
 const owned = computed(() => !!item.value && inWardrobe(item.value.k))
 const disliked = computed(() => !!item.value && store.disliked.includes(item.value.k))
 const similar = computed(() => (item.value ? similarPerfumes(item.value, 6) : []))
 
-// 真实互动：喜欢数、评论区
-const likeCount = ref(0)
+// 详情长文本按需加载（STB-05）
+const detail = ref({})
+const detailState = ref('loading') // loading | ok | error
+async function fetchDetail(key) {
+  detailState.value = 'loading'
+  try {
+    const d = await loadDetail(key)
+    if (item.value?.k !== key) return
+    detail.value = d
+    detailState.value = 'ok'
+  } catch (e) {
+    if (item.value?.k === key) detailState.value = 'error'
+  }
+}
+
+// 互动：喜欢数（乐观更新，见 auth.likeCounts）、评论区（分页 20 条）
+const PAGE_SIZE = 20
+const likeCount = computed(() => (item.value ? auth.likeCounts[item.value.k] || 0 : 0))
 const liked = computed(() => !!item.value && auth.liked.includes(item.value.k))
-const likedBusy = ref(false)
 const comments = ref([])
 const commentsTotal = ref(0)
+const commentsAnchor = ref(0)
+const commentsPage = ref(0)
+const commentsHasMore = ref(false)
 const commentsLoading = ref(false)
 const commentsError = ref('')
 const draft = ref('')
@@ -181,10 +215,10 @@ const canPost = computed(() => {
 })
 
 watch(item, (it) => {
-  broken.value = false
+  showMore.value = false
   if (it) {
     pushRecent(it.k)
-    window.scrollTo({ top: 0 })
+    fetchDetail(it.k)
     loadStats(it.k)
     loadComments(it.k)
   } else {
@@ -200,27 +234,74 @@ watch(() => auth.user?.id || '', (id, oldId) => {
   loadComments(item.value.k)
 })
 
+// 同步队列回执：用服务端返回的真实计数校正乐观更新
+const offSynced = onSynced((op, data) => {
+  if (op.type === 'commentLike' && data) {
+    const c = comments.value.find((x) => x.id === op.key)
+    if (c && !pendingOpsFor('commentLike').some((o) => o.key === op.key)) {
+      c.likedByMe = !!data.liked
+      c.likeCount = data.likeCount ?? c.likeCount
+    }
+  }
+  if (op.type === 'commentLikeLocal') {
+    const c = comments.value.find((x) => x.id === op.key)
+    if (c && c.likedByMe !== op.active) {
+      c.likedByMe = op.active
+      c.likeCount = Math.max(0, (c.likeCount || 0) + (op.active ? 1 : -1))
+    }
+  }
+})
+onBeforeUnmount(offSynced)
+
 async function loadStats(key) {
   try {
     const data = await apiFetch(`/api/interactions?perfumeKey=${encodeURIComponent(key)}`)
     if (item.value?.k !== key) return
-    likeCount.value = data.stats?.likes || 0
-    if (auth.user && Array.isArray(data.user?.liked)) auth.liked = data.user.liked
-  } catch (e) { /* 游客或服务波动时不阻塞详情页 */ }
+    // 还有未同步的喜欢操作时保留本机的乐观计数
+    if (!pendingOpsFor('like').some((o) => o.key === key)) auth.likeCounts[key] = data.stats?.likes || 0
+    if (auth.user && data.mine && !pendingOpsFor('like').some((o) => o.key === key)) {
+      const has = auth.liked.includes(key)
+      if (data.mine.liked && !has) auth.liked = [key, ...auth.liked]
+      if (!data.mine.liked && has) auth.liked = auth.liked.filter((k) => k !== key)
+    }
+  } catch (e) { /* 统计失败不阻塞详情页 */ }
 }
 
-async function loadComments(key) {
+// 本机还没同步成功的评论点赞，叠加到服务端数据上，刷新后状态一致
+function overlayCommentLikes(list) {
+  const pending = new Map(pendingOpsFor('commentLike').map((o) => [o.key, o.active]))
+  for (const c of list) {
+    if (!pending.has(c.id)) continue
+    const want = pending.get(c.id)
+    if (c.likedByMe !== want) {
+      c.likedByMe = want
+      c.likeCount = Math.max(0, (c.likeCount || 0) + (want ? 1 : -1))
+    }
+  }
+  return list
+}
+
+async function loadComments(key, page = 1) {
   commentsLoading.value = true
   commentsError.value = ''
   try {
-    const data = await apiFetch(`/api/comments?perfumeKey=${encodeURIComponent(key)}`)
+    const anchor = page > 1 ? `&anchor=${commentsAnchor.value}` : ''
+    const data = await apiFetch(`/api/comments?perfumeKey=${encodeURIComponent(key)}&page=${page}&limit=${PAGE_SIZE}${anchor}`)
     if (item.value?.k !== key) return
-    comments.value = data.items || []
+    const items = overlayCommentLikes(data.items || [])
+    if (page === 1) {
+      comments.value = items
+      commentsAnchor.value = data.anchor ?? data.total ?? items.length
+    } else {
+      const seen = new Set(comments.value.map((c) => c.id))
+      comments.value.push(...items.filter((c) => !seen.has(c.id)))
+    }
     commentsTotal.value = data.total ?? comments.value.length
+    commentsPage.value = page
+    commentsHasMore.value = !!data.hasMore
   } catch (e) {
     if (item.value?.k === key) {
-      comments.value = []
-      commentsTotal.value = 0
+      if (page === 1) { comments.value = []; commentsTotal.value = 0 }
       commentsError.value = e?.message || '评论加载失败，请稍后再试'
     }
   } finally {
@@ -228,8 +309,13 @@ async function loadComments(key) {
   }
 }
 
+function loadMoreComments() {
+  if (!item.value || commentsLoading.value) return
+  loadComments(item.value.k, commentsError.value ? commentsPage.value + 1 : commentsPage.value + 1)
+}
+
 function goBack() {
-  if (window.history.length > 1) router.back()
+  if (window.history.state?.back) router.back()
   else router.push('/')
 }
 
@@ -237,24 +323,9 @@ function scrollToComments() {
   document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-async function onLikePerfume() {
-  if (!item.value || likedBusy.value) return
-  if (!auth.user) {
-    openAuth('login')
-    return
-  }
-  likedBusy.value = true
-  try {
-    const data = await togglePerfumeLike(item.value.k)
-    if (data) {
-      likeCount.value = data.stats?.likes ?? Math.max(0, likeCount.value + (data.active ? 1 : -1))
-      toast(data.active ? '已喜欢这瓶香' : '已取消喜欢')
-    }
-  } catch (e) {
-    toast(e?.message || '操作失败，请稍后再试')
-  } finally {
-    likedBusy.value = false
-  }
+function onLikePerfume() {
+  if (!item.value) return
+  togglePerfumeLike(item.value.k) // 未登录时会弹登录，并在登录成功后自动完成「喜欢」
 }
 
 async function postComment() {
@@ -276,34 +347,29 @@ async function postComment() {
     })
     comments.value.unshift(data.item)
     commentsTotal.value += 1
+    commentsAnchor.value += 1
     draft.value = ''
     toast('评论发布成功')
   } catch (e) {
-    toast(e?.message || '发布失败，请稍后再试')
+    toast(e?.code === 'timeout' || e?.code === 'network'
+      ? '网络不稳，评论没发出去，内容已保留，稍后再点发布'
+      : (e?.message || '发布失败，请稍后再试'), 3200)
   } finally {
     posting.value = false
   }
 }
 
-async function likeComment(c) {
+function likeComment(c) {
   if (!auth.user) {
-    openAuth('login')
+    openAuth('login', { type: 'likeComment', key: c.id, perfumeKey: item.value?.k })
     return
   }
-  try {
-    const data = await apiFetch('/api/comments', {
-      method: 'POST',
-      body: { action: 'like', id: c.id },
-    })
-    c.likedByMe = !!data.liked
-    c.likeCount = data.likeCount || 0
-  } catch (e) {
-    toast(e?.message || '点赞失败')
-  }
+  setCommentLike(c.id, !c.likedByMe) // 乐观更新由 onSynced 的本地回执完成
 }
 
 async function deleteComment(c) {
   if (!window.confirm('确定删除这条评论吗？删除后不可恢复。')) return
+  c.deleting = true
   try {
     await apiFetch('/api/comments', {
       method: 'POST',
@@ -314,7 +380,9 @@ async function deleteComment(c) {
     commentsTotal.value = Math.max(0, commentsTotal.value - 1)
     toast('评论已删除')
   } catch (e) {
-    toast(e?.message || '删除失败')
+    toast(e?.message || '删除失败，请稍后再试')
+  } finally {
+    c.deleting = false
   }
 }
 
@@ -333,10 +401,7 @@ function timeAgo(iso) {
 function onToggleWardrobe() {
   if (!item.value) return
   if (inWardrobe(item.value.k)) removeWardrobe(item.value.k)
-  else {
-    addWardrobe(item.value.k)
-    if (store.disliked.includes(item.value.k)) toggleDislike(item.value.k)
-  }
+  else addWardrobe(item.value.k) // 加入香水库时自动取消「不喜欢」
 }
 
 function onDislike() {
@@ -350,55 +415,55 @@ function onDislike() {
 .detail { padding-bottom: 96px; }
 .dtop {
   position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between;
-  height: 52px; padding: 0 12px; background: rgba(250, 248, 244, .9); backdrop-filter: blur(16px);
+  height: 56px; padding: 0 10px; background: rgba(250, 248, 244, .9); backdrop-filter: blur(16px);
 }
 .round-btn {
-  width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper);
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper);
   display: grid; place-items: center; cursor: pointer; color: var(--ink); padding: 0;
 }
 .round-btn.disliked { color: var(--danger); border-color: rgba(164, 75, 58, .35); background: #fbeeea; }
 .dtop-title { font-family: var(--serif); font-size: 16px; letter-spacing: .06em; }
 .more-wrap { position: relative; }
 .more-mask { position: fixed; inset: 0; z-index: 45; background: transparent; }
-.more-menu { position: fixed; z-index: 60; top: 48px; right: max(16px, calc((100vw - 480px) / 2 + 16px)); width: 196px; padding: 8px; }
-.more-item { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: transparent; padding: 9px 8px; border-radius: 10px; font-size: 12px; color: var(--soft-text); cursor: pointer; text-align: left; }
+.more-menu { position: fixed; z-index: 60; top: 54px; right: max(16px, calc((100vw - 480px) / 2 + 16px)); width: 220px; padding: 8px; }
+.more-item { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 44px; border: 0; background: transparent; padding: 0 8px; border-radius: 10px; font-size: 14px; color: var(--soft-text); cursor: pointer; text-align: left; }
 .more-item svg { font-size: 15px; }
 .more-item.danger { color: var(--danger); }
 .more-item:hover { background: #f6f3ec; }
-.more-note { font-size: 10px; line-height: 1.55; color: var(--muted); padding: 4px 8px 4px; margin: 0; }
-.dshop-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 10px; font-size: 11px; color: var(--forest); border-bottom: 1px solid rgba(41, 75, 56, .25); padding-bottom: 2px; }
+.more-note { font-size: 12px; line-height: 1.6; color: var(--muted); padding: 4px 8px 4px; margin: 0; }
+.dshop-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; min-height: 44px; font-size: 13px; color: var(--forest); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(41, 75, 56, .3); }
 .dshop-link svg { font-size: 13px; }
 .dcontent { padding: 6px 16px 0; }
 .dmedia {
   position: relative; width: 100%; aspect-ratio: 1 / .92; border-radius: 22px; overflow: hidden;
   background: linear-gradient(160deg, #f3efe5, #e7e1d4); border: 1px solid var(--line);
 }
+.dmedia { font-size: 34px; }
 .dmedia img { width: 100%; height: 100%; object-fit: contain; padding: 8px; }
-.dfallback { width: 100%; height: 100%; display: grid; place-items: center; font-family: var(--serif); font-size: 64px; color: #fff; background: linear-gradient(140deg, #d9cbb8, #8f7a5e); }
 .drating {
   position: absolute; right: 14px; bottom: 14px; background: rgba(41, 75, 56, .92); color: #fff;
   display: flex; align-items: baseline; gap: 3px; padding: 6px 12px; border-radius: 999px; backdrop-filter: blur(6px);
 }
 .drating b { font-family: var(--serif); font-size: 20px; font-weight: 500; line-height: 1; }
-.drating i { font-style: normal; font-size: 9px; opacity: .85; }
+.drating i { font-style: normal; font-size: 11px; opacity: .9; }
 .dhead { padding: 16px 2px 4px; }
 .dmeta-line { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
 .dname { font-family: var(--serif); font-size: 28px; font-weight: 400; line-height: 1.25; }
-.dename { font-size: 11px; color: var(--muted); margin-top: 4px; letter-spacing: .02em; }
+.dename { font-size: 13px; color: var(--muted); margin-top: 4px; letter-spacing: .02em; }
 .daccords { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.daccords span { font-size: 11px; padding: 4px 10px; border-radius: 999px; background: var(--forest-soft); color: var(--forest); border: 1px solid rgba(41, 75, 56, .1); }
+.daccords span { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--forest-soft); color: var(--forest); border: 1px solid rgba(41, 75, 56, .1); }
 .daccords span.first { background: var(--forest); color: #fff; border-color: var(--forest); }
-.drating-count { font-size: 10px; color: var(--muted); margin-top: 9px; }
+.drating-count { font-size: 12px; color: var(--muted); margin-top: 9px; }
 .block { margin-top: 14px; padding: 16px 14px; }
 .block-title { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 11px; }
 .block-title.plain { margin-bottom: 10px; padding: 0 2px; }
 .block-title span { font-family: var(--serif); font-size: 17px; }
-.block-title small { font-size: 9px; letter-spacing: .14em; color: var(--gold); }
+.block-title small { font-size: 11px; letter-spacing: .06em; color: var(--gold-text); }
 .pyramid { display: grid; gap: 10px; }
 .pyramid-row { display: grid; grid-template-columns: 42px 1fr; gap: 10px; align-items: start; }
-.pyramid-row label { font-size: 10px; color: var(--forest); background: var(--forest-soft); border-radius: 8px; padding: 4px 0; text-align: center; }
-.pyramid-row p { font-size: 12px; line-height: 1.75; color: var(--soft-text); margin: 0; }
-.intro { font-size: 12px; line-height: 1.85; color: var(--soft-text); white-space: pre-line; }
+.pyramid-row label { font-size: 12px; color: var(--forest); background: var(--forest-soft); border-radius: 8px; padding: 4px 0; text-align: center; }
+.pyramid-row p { font-size: 13px; line-height: 1.75; color: var(--soft-text); margin: 0; }
+.intro { font-size: 13px; line-height: 1.85; color: var(--soft-text); white-space: pre-line; }
 .similar { margin-top: 20px; }
 .similar-scroll { display: flex; gap: 10px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 8px; }
 .sim-item { flex: 0 0 138px; }
@@ -408,44 +473,44 @@ function onDislike() {
   background: rgba(250, 248, 244, .94); backdrop-filter: blur(18px); border-top: 1px solid var(--line);
 }
 .dact {
-  flex: 0 0 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  border: 0; background: transparent; font-size: 9px; color: var(--muted); cursor: pointer; padding: 4px 0;
-  white-space: nowrap;
+  flex: 0 0 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border: 0; background: transparent; font-size: 11px; color: var(--muted); cursor: pointer; padding: 4px 0;
+  white-space: nowrap; min-height: 44px;
 }
 .dact:disabled { opacity: .6; }
 .dact.on { color: var(--danger); }
 .dact.on svg { fill: rgba(164, 75, 58, .16); }
 .dact svg { font-size: 18px; }
 .dwardrobe {
-  flex: 1; min-width: 0; height: 44px; border-radius: 13px; border: 1px solid var(--forest); background: var(--paper); color: var(--forest);
-  display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 500; cursor: pointer;
+  flex: 1; min-width: 0; height: 46px; border-radius: 13px; border: 1px solid var(--forest); background: var(--paper); color: var(--forest);
+  display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 14px; font-weight: 500; cursor: pointer;
   white-space: nowrap;
 }
 .dwardrobe.owned { background: var(--forest-soft); }
 .dcomment {
-  flex: 1; min-width: 0; height: 44px; border-radius: 13px; border: 0; background: var(--forest); color: #fff;
-  display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 500;
+  flex: 1; min-width: 0; height: 46px; border-radius: 13px; border: 0; background: var(--forest); color: #fff;
+  display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 14px; font-weight: 500;
   white-space: nowrap; cursor: pointer;
 }
 .comments { margin-top: 20px; scroll-margin-top: 58px; }
 .comment-composer { padding: 13px; }
-.composer-head { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+.composer-head { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
 .composer-head b { color: var(--forest); font-weight: 600; }
 .comment-composer textarea {
   display: block; width: 100%; min-height: 78px; resize: vertical; outline: none;
   border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 10px 12px;
-  font-size: 12px; line-height: 1.7; color: var(--ink);
+  font-size: 14px; line-height: 1.7; color: var(--ink);
 }
 .comment-composer textarea:focus { border-color: var(--forest); }
 .composer-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 9px; }
-.composer-foot span { font-size: 10px; color: var(--muted); }
-.composer-btn { padding: 9px 16px; font-size: 12px; border-radius: 11px; }
+.composer-foot span { font-size: 12px; color: var(--muted); }
+.composer-btn { min-height: 44px; padding: 0 16px; font-size: 14px; border-radius: 11px; }
 .comment-login { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .comment-login b { font-size: 13px; color: var(--ink); }
-.comment-login p { font-size: 10px; color: var(--muted); margin-top: 3px; line-height: 1.55; }
+.comment-login p { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.55; }
 .comment-login .composer-btn { flex-shrink: 0; }
 .comments-empty {
-  text-align: center; font-size: 11px; color: var(--muted); padding: 20px 0 6px;
+  text-align: center; font-size: 13px; color: var(--muted); padding: 20px 0 6px;
 }
 .comment-list { display: grid; gap: 9px; margin-top: 10px; }
 .comment-item { padding: 12px 13px 10px; }
@@ -456,26 +521,31 @@ function onDislike() {
   border: 1px solid rgba(41, 75, 56, .12);
 }
 .comment-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.comment-meta b { font-size: 12px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.comment-meta span { font-size: 9px; color: var(--muted); }
-.comment-del {
-  border: 0; background: transparent; color: #b0b4ab; cursor: pointer; padding: 4px; display: grid; place-items: center;
-}
+.comment-meta b { font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comment-meta span { font-size: 11px; color: var(--muted); }
+.comment-del { color: var(--muted); margin: -8px -10px -8px 0; }
 .comment-del:hover { color: var(--danger); }
 .comment-text {
-  font-size: 12px; line-height: 1.8; color: var(--soft-text); margin: 9px 0 8px;
+  font-size: 14px; line-height: 1.75; color: var(--soft-text); margin: 9px 0 2px;
   white-space: pre-wrap; word-break: break-word;
 }
 .comment-foot { display: flex; justify-content: flex-end; }
 .comment-like {
   display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent;
-  color: var(--muted); font-size: 10px; cursor: pointer; padding: 3px 4px;
+  color: var(--muted); font-size: 12px; cursor: pointer; padding: 0 8px; min-height: 44px; min-width: 56px; justify-content: center;
+  margin: 0 -8px -6px 0;
 }
-.comment-like svg { font-size: 13px; }
+.comment-like svg { font-size: 15px; }
 .comment-like.on { color: var(--danger); }
 .comment-like.on svg { fill: rgba(164, 75, 58, .18); }
+.detail-skel { display: grid; gap: 10px; }
+.sk-line { height: 14px; border-radius: 6px; }
+.sk-line.short { width: 60%; }
+.detail-err { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.detail-err p { font-size: 13px; color: var(--soft-text); }
+.more-comments { margin-top: 12px; font-size: 14px; }
 .missing { text-align: center; padding: 110px 30px; }
 .missing-mark { width: 48px; height: 58px; border: 1px solid var(--gold); border-radius: 50% 50% 44% 44%; display: grid; place-items: center; font-family: var(--serif); color: var(--gold); margin: 0 auto 16px; font-size: 22px; }
 .missing h2 { font-family: var(--serif); font-size: 22px; font-weight: 400; margin-bottom: 8px; }
-.missing p { color: var(--muted); font-size: 12px; margin-bottom: 20px; }
+.missing p { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
 </style>

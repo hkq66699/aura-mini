@@ -54,7 +54,34 @@ function contentText(content) {
   return ''
 }
 
-export async function analyzeOutfitWithVision(file, settings, timeoutMs = 55000) {
+// 服务端结构化错误码 → 用户可读的降级引导（STB-03 / UX-03）
+const PROXY_ERRORS = {
+  rate_limited: '识图次数有点多，先用下面的标签配香吧',
+  daily_limit: '今天的 AI 识图名额已用完，先用下面的标签配香吧',
+  circuit_open: '识图服务暂时繁忙，先用下面的标签配香吧',
+  upstream_busy: '识图服务排队中，先用下面的标签配香吧',
+  upstream_timeout: '识图服务响应太慢，先用下面的标签配香吧',
+  upstream_error: '识图服务暂时异常，先用下面的标签配香吧',
+  payload_too_large: '这张图片太大了，换一张小一点的，或直接用标签配香',
+  not_configured: '识图服务暂未开放，先用下面的标签配香吧',
+}
+
+function fallbackFromResponse(status, data) {
+  const err = data?.error
+  const code = (err && typeof err === 'object' && err.code) || ''
+  const serverMsg = (err && typeof err === 'object' ? err.message : err) || ''
+  if (code) {
+    return { ok: false, fallback: true, reason: code, retryAfter: Number(err.retryAfter) || 0, message: serverMsg || PROXY_ERRORS[code] || '识图暂不可用，先用下面的标签配香吧' }
+  }
+  if (status === 401 || status === 403) {
+    return { ok: false, fallback: true, reason: 'auth', message: '识图服务鉴权失败（如果用的是自己的 Key，请在「我的 → 高级设置」检查）；先用标签配香吧。' }
+  }
+  if (status === 402) return { ok: false, fallback: true, reason: 'http_402', message: '识图服务额度不足，先用下面的标签配香吧' }
+  if (status === 429) return { ok: false, fallback: true, reason: 'rate_limited', message: PROXY_ERRORS.rate_limited }
+  return { ok: false, fallback: true, reason: `http_${status}`, message: `识图服务暂时异常（${status}），先用下面的标签配香吧` }
+}
+
+export async function analyzeOutfitWithVision(file, settings, { timeoutMs = 50000, signal } = {}) {
   const rawBase = String(settings?.visionBase || '/api/vision').trim()
   const isProxy = rawBase.startsWith('/')
   if (!isProxy && !settings?.visionKey) {
@@ -99,7 +126,10 @@ export async function analyzeOutfitWithVision(file, settings, timeoutMs = 55000)
   }
 
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+  let timedOut = false
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort() }, timeoutMs)
+  const onAbort = () => ctrl.abort()
+  signal?.addEventListener('abort', onAbort)
   try {
     let resp = null
     for (const body of bodies) {
@@ -116,32 +146,29 @@ export async function analyzeOutfitWithVision(file, settings, timeoutMs = 55000)
       break
     }
     if (!resp.ok) {
-      if (resp.status === 401 || resp.status === 403) {
-        return { ok: false, fallback: true, reason: 'auth', message: '视觉模型鉴权失败，请检查 Key 是否正确；可先用手动标签。' }
-      }
-      if (resp.status === 402) {
-        return { ok: false, fallback: true, reason: 'http_402', message: '视觉模型账户余额不足，已切到手动标签。' }
-      }
-      return { ok: false, fallback: true, reason: `http_${resp.status}`, message: `视觉模型返回异常（${resp.status}），已切到手动标签。` }
+      let data = null
+      try { data = await resp.json() } catch (e) { /* ignore */ }
+      return fallbackFromResponse(resp.status, data)
     }
     const data = await resp.json()
     const raw = extractJson(contentText(data?.choices?.[0]?.message?.content))
-    if (!raw) return { ok: false, fallback: true, reason: 'bad_response', message: '识图结果解析失败，已切到手动标签。' }
+    if (!raw) return { ok: false, fallback: true, reason: 'bad_response', message: '这次没读懂照片，换一张或直接用下面的标签配香' }
     const profile = normalizeVisionProfile(raw)
-    if (!profile) return { ok: false, fallback: true, reason: 'bad_response', message: '识图结果解析失败，已切到手动标签。' }
+    if (!profile) return { ok: false, fallback: true, reason: 'bad_response', message: '这次没读懂照片，换一张或直接用下面的标签配香' }
     if (profile.valid === false) {
       return { ok: false, fallback: true, reason: 'invalid_image', message: `没看清穿搭：${profile.reason}。可以换一张图，或直接用手动标签。` }
     }
     return { ok: true, profile }
   } catch (e) {
-    const aborted = e?.name === 'AbortError'
+    if (signal?.aborted) return { ok: false, cancelled: true, reason: 'cancelled', message: '已取消识图' }
     return {
       ok: false,
       fallback: true,
-      reason: aborted ? 'timeout' : 'network',
-      message: aborted ? '识图超时了，已切到手动标签模式。' : '识图请求失败（可能是网络或浏览器跨域限制），已切到手动标签模式。',
+      reason: timedOut ? 'timeout' : 'network',
+      message: timedOut ? '识图等太久了，先用下面的标签配香吧' : '网络不太稳定，识图没有完成，先用下面的标签配香吧',
     }
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
   }
 }

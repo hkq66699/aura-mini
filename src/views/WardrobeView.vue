@@ -3,7 +3,7 @@
     <div class="brand">
       <span class="brand-mark">A</span>
       <span class="brand-name">香水库</span>
-      <span class="brand-sub">MY WARDROBE</span>
+      <span class="brand-sub">我拥有的香</span>
     </div>
     <span class="capsule"><AppIcon name="bottle" /> {{ store.wardrobe.length }} 瓶</span>
   </div>
@@ -29,7 +29,7 @@
     <template v-else>
       <!-- 紧凑香调画像 -->
       <section class="insight-hero">
-        <div class="ih-top"><span>MY SCENT PROFILE</span><small>{{ insights.total }} 瓶</small></div>
+        <div class="ih-top"><span>我的香调画像</span><small>{{ insights.total }} 瓶</small></div>
         <h2 class="serif">{{ insights.archetype }}</h2>
         <p class="ih-summary">{{ insights.summary }}</p>
         <div class="ih-tags">
@@ -43,21 +43,20 @@
 
       <!-- 我的香水 -->
       <div class="section-head">
-        <div><div class="eyebrow">IN MY WARDROBE</div><h2>我拥有的香水</h2></div>
+        <div><div class="eyebrow">香水库</div><h2>我拥有的香水</h2></div>
         <button class="more link-btn" @click="openAdd">＋ 添加</button>
       </div>
       <div class="bottle-grid">
         <article v-for="it in ownedItems" :key="it.k" class="bcard">
           <router-link :to="`/perfume/${it.k}`" class="bmedia">
-            <img v-if="it.img" :src="imgUrl(it)" :alt="it.n" loading="lazy" />
-            <span v-else>{{ it.n.slice(0, 1) }}</span>
+            <SafeImage :src="imgUrl(it)" :alt="it.n" :text="it.n" />
           </router-link>
           <div class="bbody">
             <div class="bbrand">{{ it.b }}</div>
             <router-link :to="`/perfume/${it.k}`" class="bname">{{ it.n }}</router-link>
             <div class="bfoot">
               <span class="bacc">{{ (it.a || []).slice(0, 2).join(' · ') }}</span>
-              <button class="bremove" @click="removeWardrobe(it.k)"><AppIcon name="trash" /></button>
+              <button class="bremove icon-btn" :aria-label="`把 ${it.n} 移出香水库`" @click="removeWardrobe(it.k)"><AppIcon name="trash" /></button>
             </div>
           </div>
         </article>
@@ -66,16 +65,16 @@
       <!-- 基于已有香自动匹配 -->
       <template v-if="insights.next?.length">
         <div class="section-head">
-          <div><div class="eyebrow">MATCH WITH MY SCENTS</div><h2>基于你的香，适合再试的</h2></div>
+          <div><div class="eyebrow">下一瓶</div><h2>基于你的香，适合再试的</h2></div>
         </div>
         <div class="next-list">
           <MatchCard
             v-for="r in insights.next.slice(0, 3)" :key="r.item.k"
-            :item="r.item" :match="r.match" :reason="r.reason"
+            :item="r.item" :fit="r.fit" :reason="r.reason"
             show-add @add="onAddNext"
           />
         </div>
-        <p class="tip">已排除你已有的 {{ ownedItems.length }} 支与「不喜欢」的香，优先从香调互补里挑选。</p>
+        <p class="tip">已排除你已有的 {{ ownedItems.length }} 支与「不喜欢」的香；七分延续你的香调、三分补上香水库里少见的香调，并避免同一主香调扎堆。</p>
       </template>
     </template>
   </div>
@@ -87,21 +86,20 @@
         <div class="sheet-handle"></div>
         <div class="sheet-head">
           <div>
-            <div class="eyebrow">ADD TO WARDROBE</div>
+            <div class="eyebrow">添加香水</div>
             <h3 class="serif">搜索你拥有的香水</h3>
           </div>
-          <button class="sheet-close" @click="showAdd = false"><AppIcon name="close" /></button>
+          <button class="sheet-close icon-btn" aria-label="关闭" @click="showAdd = false"><AppIcon name="close" /></button>
         </div>
         <div class="search-box">
           <AppIcon name="search" />
           <input ref="searchInput" v-model.trim="q" placeholder="中文名 / 英文名 / 品牌，如：大地、香奈儿" />
-          <button v-if="q" class="clear" @click="q = ''"><AppIcon name="close" /></button>
+          <button v-if="q" class="clear icon-btn" aria-label="清空搜索" @click="q = ''"><AppIcon name="close" /></button>
         </div>
         <div class="sheet-list">
           <div v-for="it in addResults" :key="it.k" class="add-row">
             <router-link :to="`/perfume/${it.k}`" class="add-thumb" @click="showAdd = false">
-              <img v-if="it.img" :src="imgUrl(it)" :alt="it.n" loading="lazy" />
-              <span v-else>{{ it.n.slice(0, 1) }}</span>
+              <SafeImage :src="imgUrl(it)" :alt="it.n" :text="it.n" />
             </router-link>
             <div class="add-info">
               <div class="add-name">{{ it.n }}</div>
@@ -121,16 +119,18 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import MatchCard from '@/components/MatchCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
+import SafeImage from '@/components/SafeImage.vue'
 import { ITEMS, BY_KEY, imgUrl } from '@/data/index.js'
 import { buildInsights } from '@/lib/engine.js'
-import { store, inWardrobe, addWardrobe, removeWardrobe, toggleDislike } from '@/lib/store.js'
+import { store, inWardrobe, addWardrobe, removeWardrobe } from '@/lib/store.js'
+import { auth } from '@/lib/auth.js'
 
 const showAdd = ref(false)
 const q = ref('')
 const searchInput = ref(null)
 
 const ownedItems = computed(() => store.wardrobe.map((k) => BY_KEY.get(k)).filter(Boolean))
-const insights = computed(() => buildInsights(store.wardrobe, store.disliked))
+const insights = computed(() => buildInsights(store.wardrobe, store.disliked, auth.liked))
 
 const addResults = computed(() => {
   const kw = q.value.toLowerCase().trim()
@@ -151,15 +151,13 @@ function openAdd() {
   nextTick(() => searchInput.value?.focus())
 }
 
+// 加入香水库时 store 会自动取消对应的「不喜欢」
 function onAddInSheet(it) {
   addWardrobe(it.k)
-  if (store.disliked.includes(it.k)) toggleDislike(it.k)
 }
 
-function onAddNext(r) {
-  if (addWardrobe(r.item.k)) {
-    if (store.disliked.includes(r.item.k)) toggleDislike(r.item.k)
-  }
+function onAddNext(item) {
+  addWardrobe(item.k)
 }
 
 watch(showAdd, (v) => {
@@ -187,14 +185,14 @@ watch(showAdd, (v) => {
 
 .insight-hero { margin-top: 8px; background: var(--forest); color: #fff; border-radius: 22px; padding: 18px 16px 16px; position: relative; overflow: hidden; }
 .insight-hero:before { content: ''; position: absolute; width: 170px; height: 170px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 50%; right: -60px; top: -50px; }
-.ih-top { display: flex; justify-content: space-between; font-size: 9px; letter-spacing: .16em; color: #b6c6ba; position: relative; }
+.ih-top { display: flex; justify-content: space-between; font-size: 12px; letter-spacing: .08em; color: #c9d6cc; position: relative; }
 .ih-top small { letter-spacing: 0; }
 .insight-hero h2 { font-size: 26px; font-weight: 400; margin: 10px 0 6px; position: relative; }
-.ih-summary { font-size: 11px; line-height: 1.7; color: #c3d0c7; margin-bottom: 12px; position: relative; }
+.ih-summary { font-size: 13px; line-height: 1.7; color: #d3ded6; margin-bottom: 12px; position: relative; }
 .ih-tags { display: flex; flex-wrap: wrap; gap: 6px; position: relative; }
-.ih-tags span { font-size: 10px; color: #e5d8ba; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .14); border-radius: 999px; padding: 4px 9px; }
+.ih-tags span { font-size: 12px; color: #e5d8ba; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .14); border-radius: 999px; padding: 4px 9px; }
 .ih-actions { display: flex; gap: 8px; margin-top: 16px; position: relative; }
-.ih-btn { flex: 1; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px; cursor: pointer; border: 0; }
+.ih-btn { flex: 1; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 14px; cursor: pointer; border: 0; }
 .ih-btn.light { background: rgba(255, 255, 255, .12); color: #fff; border: 1px solid rgba(255, 255, 255, .2); }
 .ih-btn.gold { background: #e8d3a4; color: #3c2f16; font-weight: 500; }
 
@@ -202,17 +200,17 @@ watch(showAdd, (v) => {
 .bcard { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
 .bmedia { display: block; aspect-ratio: 1 / .95; background: #f2eee5; overflow: hidden; }
 .bmedia img { width: 100%; height: 100%; object-fit: cover; }
-.bmedia span { width: 100%; height: 100%; display: grid; place-items: center; background: linear-gradient(140deg, #d9cbb8, #8f7a5e); color: #fff; font-family: var(--serif); font-size: 32px; }
+.bmedia { font-size: 18px; }
 .bbody { padding: 9px 10px 9px; display: flex; flex-direction: column; flex: 1; }
-.bbrand { font-size: 10px; color: var(--muted); }
+.bbrand { font-size: 12px; color: var(--muted); }
 .bname { font-family: var(--serif); font-size: 15px; margin: 2px 0 8px; line-height: 1.3; }
-.bfoot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 7px; border-top: 1px dashed var(--line); }
-.bacc { font-size: 9px; color: var(--forest); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bremove { border: 0; background: none; color: #a8aca4; padding: 2px; cursor: pointer; font-size: 13px; flex-shrink: 0; }
+.bfoot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 0; border-top: 1px dashed var(--line); }
+.bacc { font-size: 12px; color: var(--forest); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bremove { color: var(--muted); font-size: 15px; margin-right: -10px; }
 .bremove:active { color: var(--danger); }
 
 .next-list { display: grid; gap: 10px; }
-.tip { font-size: 10px; color: var(--muted); line-height: 1.6; margin-top: 10px; text-align: center; }
+.tip { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 10px; text-align: center; }
 
 .sheet-mask { position: fixed; inset: 0; z-index: 100; background: rgba(20, 26, 22, .45); display: flex; align-items: flex-end; justify-content: center; }
 .sheet {
@@ -222,22 +220,23 @@ watch(showAdd, (v) => {
 .sheet-handle { width: 36px; height: 4px; border-radius: 4px; background: #d6d1c5; margin: 0 auto 10px; flex-shrink: 0; }
 .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
 .sheet-head h3 { font-size: 21px; font-weight: 400; margin-top: 3px; }
-.sheet-close { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); display: grid; place-items: center; cursor: pointer; }
-.sheet .search-box { display: flex; align-items: center; gap: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 0 12px; height: 42px; flex-shrink: 0; }
+.sheet-close { border: 1px solid var(--line); background: var(--paper); margin: -4px -4px 0 0; }
+.sheet .search-box { display: flex; align-items: center; gap: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 0 12px; height: 48px; flex-shrink: 0; }
 .sheet .search-box > svg { color: var(--muted); flex-shrink: 0; }
-.sheet .search-box input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 13px; }
-.sheet .clear { border: 0; background: #f0ede5; color: var(--muted); width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; padding: 0; font-size: 11px; }
+.sheet .search-box input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 15px; }
+.sheet .clear { color: var(--muted); margin-right: -12px; }
 .sheet-list { margin-top: 10px; overflow-y: auto; flex: 1; display: grid; gap: 8px; padding-bottom: 4px; }
 .add-row { display: flex; align-items: center; gap: 10px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 8px; }
 .add-thumb { width: 42px; height: 52px; border-radius: 9px; overflow: hidden; background: #f2eee5; flex-shrink: 0; display: grid; place-items: center; }
 .add-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.add-thumb span { font-family: var(--serif); font-size: 18px; color: #fff; width: 100%; height: 100%; display: grid; place-items: center; background: linear-gradient(140deg, #d9cbb8, #8f7a5e); }
+.add-thumb { font-size: 11px; }
 .add-info { flex: 1; min-width: 0; }
 .add-name { font-family: var(--serif); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.add-meta { font-size: 10px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.add-cta { border: 1px solid var(--forest); background: transparent; color: var(--forest); font-size: 11px; padding: 5px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.add-meta { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.add-cta { position: relative; border: 1px solid var(--forest); background: transparent; color: var(--forest); font-size: 13px; min-height: 36px; padding: 0 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.add-cta:after { content: ''; position: absolute; inset: -4px 0; }
 .add-cta:active { background: var(--forest); color: #fff; }
-.add-owned { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: var(--muted); white-space: nowrap; }
+.add-owned { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .add-owned svg { width: 11px; height: 11px; }
-.add-empty { text-align: center; font-size: 12px; color: var(--muted); padding: 26px 10px; }
+.add-empty { text-align: center; font-size: 13px; color: var(--muted); padding: 26px 10px; }
 </style>

@@ -12,8 +12,7 @@ function load() {
 
 const saved = load()
 
-// 默认视觉模型：AURA 内置代理（/api/vision → TokenPlus qwen/qwen4-35b-a3b）
-// Key 保存在 IGA Pages 环境变量 TOKENPLUS_API_KEY，前端不需要也不接触密钥。
+// 默认识图服务：AURA 内置代理（/api/vision），密钥只在服务端，前端不接触。
 export const VISION_DEFAULT = {
   base: '/api/vision',
   model: 'qwen/qwen4-35b-a3b',
@@ -44,18 +43,21 @@ export const store = reactive({
   disliked: Array.isArray(saved.disliked) ? saved.disliked : [],
   recent: Array.isArray(saved.recent) ? saved.recent : [],
   settings: loadVisionSettings(),
+  // 待同步到云端的本地操作（STB-02）：失败后保留在本机，联网 / 回到前台 / 登录后自动重试
+  pendingOps: Array.isArray(saved.pendingOps) ? saved.pendingOps : [],
+  syncState: 'idle', // idle | syncing | offline
   toast: '',
 })
 
 let toastTimer = null
-export function toast(msg) {
+export function toast(msg, ms = 2400) {
   store.toast = msg
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { store.toast = '' }, 2200)
+  toastTimer = setTimeout(() => { store.toast = '' }, ms)
 }
 
 watch(
-  () => [store.wardrobe, store.disliked, store.recent, store.settings],
+  () => [store.wardrobe, store.disliked, store.recent, store.settings, store.pendingOps],
   () => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
@@ -63,6 +65,7 @@ watch(
         disliked: store.disliked,
         recent: store.recent,
         settings: store.settings,
+        pendingOps: store.pendingOps,
       }))
     } catch (e) { /* 忽略隐私模式写入失败 */ }
   },
@@ -91,16 +94,19 @@ export function addWardrobe(key, silent = false) {
     return false
   }
   store.wardrobe.unshift(key)
-  serverSync?.({ type: 'owned', key, active: true })
+  // 拥有与不喜欢互斥
+  const di = store.disliked.indexOf(key)
+  if (di >= 0) store.disliked.splice(di, 1)
   if (!silent) toast('已加入我的香水库')
+  serverSync?.({ type: 'owned', key, active: true })
   return true
 }
 
 export function removeWardrobe(key) {
   const i = store.wardrobe.indexOf(key)
   if (i >= 0) store.wardrobe.splice(i, 1)
-  serverSync?.({ type: 'owned', key, active: false })
   toast('已移出香水库')
+  serverSync?.({ type: 'owned', key, active: false })
 }
 
 export function toggleDislike(key) {
@@ -114,11 +120,8 @@ export function toggleDislike(key) {
     store.disliked.unshift(key)
     active = true
     const wi = store.wardrobe.indexOf(key)
-    if (wi >= 0) {
-      store.wardrobe.splice(wi, 1)
-      serverSync?.({ type: 'owned', key, active: false })
-    }
-    toast('已标记不喜欢，之后会减少类似推荐')
+    if (wi >= 0) store.wardrobe.splice(wi, 1)
+    toast('已标记不喜欢，之后会减少相似香调的推荐')
   }
   serverSync?.({ type: 'dislike', key, active })
 }
