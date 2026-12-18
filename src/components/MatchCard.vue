@@ -12,6 +12,7 @@
       <router-link :to="`/perfume/${item.k}`" class="mname"><span>{{ item.n }}</span></router-link>
       <div class="maccords">
         <span v-if="explore" class="explore">小众探索</span>
+        <span v-if="taste" class="taste">合你口味</span>
         <span v-for="a in (item.a || []).slice(0, 3)" :key="a">{{ a }}</span>
       </div>
       <p v-if="reason" class="mreason">{{ reason }}</p>
@@ -33,6 +34,7 @@ defineProps({
   fit: { type: Object, default: null },
   reason: { type: String, default: '' },
   explore: { type: Boolean, default: false },
+  taste: { type: Boolean, default: false },
   owned: { type: Boolean, default: false },
   showAdd: { type: Boolean, default: false },
 })
@@ -67,6 +69,7 @@ defineEmits(['add'])
 .maccords { display: flex; flex-wrap: wrap; gap: 4px; }
 .maccords span { font-size: 11px; color: var(--forest); background: var(--forest-soft); padding: 2px 7px; border-radius: 999px; }
 .maccords span.explore { background: var(--gold-soft); color: var(--gold-text); }
+.maccords span.taste { background: var(--forest); color: #fff; }
 .mreason {
   margin: 8px 0 6px; padding-left: 8px; border-left: 2px solid var(--gold);
   font-size: 12px; line-height: 1.65; color: var(--soft-text);

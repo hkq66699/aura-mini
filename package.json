@@ -12,6 +12,8 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "data:split": "node scripts/split_data.mjs",
+    "test": "node scripts/test_engine.mjs",
+    "eval:similarity": "node scripts/eval_similarity.mjs",
     "calibrate": "node scripts/calibrate_fit.mjs",
     "e2e:local": "node scripts/e2e_local.mjs"
   },

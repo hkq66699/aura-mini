@@ -1,6 +1,7 @@
 // AURA 配香引擎（小程序纯前端版）：把主项目 stylist_api.py 的打分逻辑完整搬到浏览器。
 // 数据：1000 支热门香水（来自 37,805 条中文香库），全部带压缩后的真实瓶身图。
 import { DATA, ITEMS, BY_KEY, INDEX_OF } from '../data/index.js'
+import { noteVecOf, noteCosine, aggregateNotes, sharedNotes, signatureNotes } from './notes.js'
 
 export const ACCORD_LIST = [
   'woody', 'citrus', 'floral', 'amber', 'jasmine', 'rose', 'aromatic', 'musky', 'vanilla',
@@ -211,11 +212,10 @@ function qualityScore(item) {
   return 0.22 * (bayesRating(item) / 10) + 0.04 * pop
 }
 
-// ---------------------------------------------------------------- 偏好向量（REC-02 / REC-05）
-// 不喜欢 → 负向惩罚；喜欢、已拥有 → 弱正反馈（喜欢权重低于拥有）
-export const DISLIKE_PENALTY = 0.24
-const OWNED_BONUS = 0.06
-const LIKED_BONUS = 0.035
+// ---------------------------------------------------------------- 相似度：香调 + 香料两层
+// 香调（21 类）决定大方向，香料（392 种，见 notes.js）决定细节：
+// 同样标「木质」的雪松香和沉香香，在香调层一样，在香料层就能分开。
+export const NOTE_SHARE = 0.6
 
 function cosine(a, an, b, bn) {
   let dot = 0
@@ -223,51 +223,105 @@ function cosine(a, an, b, bn) {
   return dot / (an * bn)
 }
 
-function aggregate(keys) {
+export function accordSimilarity(a, b) {
+  const x = vecOf(a), y = vecOf(b)
+  return cosine(x.v, x.norm, y.v, y.norm)
+}
+
+export function perfumeSimilarity(a, b) {
+  return (1 - NOTE_SHARE) * accordSimilarity(a, b) + NOTE_SHARE * noteCosine(noteVecOf(a), noteVecOf(b))
+}
+
+// ---------------------------------------------------------------- 口味画像（REC-02 / REC-05）
+// 不喜欢 → 负向惩罚；已拥有、喜欢 → 正反馈（喜欢按 0.5 支折算）。
+// 口味的话语权随信号数量增长：只有 1 支时几乎不影响结果，攒到 3–5 支后开始明显左右排序，
+// 上限 TASTE_MAX —— 穿搭 / 场合定方向，口味在方向内挑人。
+export const DISLIKE_PENALTY = 0.3
+export const TASTE_MAX = 0.3
+const TASTE_HALF = 3
+const LIKED_WEIGHT = 0.5
+
+export function tasteStrength(signals) {
+  return TASTE_MAX * (signals / (signals + TASTE_HALF))
+}
+
+function aggregate(entries) {
   const agg = new Float32Array(ACCORD_LIST.length)
-  const vecs = []
-  for (const k of keys || []) {
-    const it = BY_KEY.get(k)
-    if (!it) continue
-    const c = vecOf(it)
-    vecs.push(c)
-    for (let j = 0; j < agg.length; j++) agg[j] += c.v[j]
+  const items = []
+  let signals = 0
+  for (const { item, weight = 1 } of entries) {
+    if (!item) continue
+    const c = vecOf(item)
+    items.push(item)
+    signals += weight
+    for (let j = 0; j < agg.length; j++) agg[j] += (weight * c.v[j]) / c.norm
   }
   let n2 = 0
   for (let j = 0; j < agg.length; j++) n2 += agg[j] * agg[j]
-  return { v: agg, norm: Math.sqrt(n2) + 1e-6, vecs, count: vecs.length }
+  return { v: agg, norm: Math.sqrt(n2) + 1e-6, items, count: items.length, signals, notes: aggregateNotes(entries.filter((e) => e.item)) }
+}
+
+function simToAggregate(item, agg) {
+  const { v, norm } = vecOf(item)
+  return (1 - NOTE_SHARE) * cosine(v, norm, agg.v, agg.norm) + NOTE_SHARE * noteCosine(noteVecOf(item), agg.notes)
 }
 
 export function buildPrefs({ ownedKeys = [], dislikedKeys = [], likedKeys = [] } = {}) {
   const disliked = new Set(dislikedKeys)
   const owned = new Set(ownedKeys)
+  const own = ownedKeys.filter((k) => !disliked.has(k)).map((k) => ({ item: BY_KEY.get(k), weight: 1 }))
+  const like = likedKeys.filter((k) => !disliked.has(k) && !owned.has(k)).map((k) => ({ item: BY_KEY.get(k), weight: LIKED_WEIGHT }))
   return {
     ownedSet: owned,
     dislikedSet: disliked,
-    neg: aggregate(dislikedKeys),
-    own: aggregate(ownedKeys.filter((k) => !disliked.has(k))),
-    like: aggregate(likedKeys.filter((k) => !disliked.has(k) && !owned.has(k))),
+    neg: aggregate(dislikedKeys.map((k) => ({ item: BY_KEY.get(k), weight: 1 }))),
+    taste: aggregate([...own, ...like]),
   }
 }
 
-// 与「不喜欢」的相似度：取与单支最像的 & 与整体负向量的均值，点掉几支同调香后同类会明显下沉
+// 与「不喜欢」的相似度 = 0.4 ×「像不像被点掉的某一支」（香调 + 香料，精确到具体味道）
+//                      + 0.6 ×「属不属于被反复点掉的那一类」（只看香调大类）。
+// 前者让惩罚精确：点掉一支沉香木质，雪松木质受的牵连小；
+// 后者保证「连续点掉几支花香 → 花香整体下沉」这个用户能感知的规律仍然成立。
 export function dislikeSimilarity(item, prefs) {
   if (!prefs?.neg?.count) return 0
+  let maxSim = 0
+  for (const d of prefs.neg.items) maxSim = Math.max(maxSim, perfumeSimilarity(item, d))
   const { v, norm } = vecOf(item)
-  let maxCos = 0
-  for (const d of prefs.neg.vecs) maxCos = Math.max(maxCos, cosine(v, norm, d.v, d.norm))
-  const aggCos = cosine(v, norm, prefs.neg.v, prefs.neg.norm)
-  return 0.5 * maxCos + 0.5 * aggCos
+  return 0.4 * maxSim + 0.6 * cosine(v, norm, prefs.neg.v, prefs.neg.norm)
 }
 
-function prefAdjust(item, prefs) {
-  if (!prefs) return 0
-  const { v, norm } = vecOf(item)
-  let adj = 0
-  if (prefs.neg.count) adj -= DISLIKE_PENALTY * dislikeSimilarity(item, prefs)
-  if (prefs.own.count) adj += OWNED_BONUS * cosine(v, norm, prefs.own.v, prefs.own.norm)
-  if (prefs.like.count) adj += LIKED_BONUS * cosine(v, norm, prefs.like.v, prefs.like.norm)
-  return adj
+export function tasteSimilarity(item, prefs) {
+  if (!prefs?.taste?.count) return 0
+  return simToAggregate(item, prefs.taste)
+}
+
+// 全库每支香相对口味的贴近程度（0–1）：两层相似度的绝对值偏小且因人而异，
+// 所以按「全库里最像你口味的那支 = 1」归一，口味项才有稳定、可解释的话语权。
+function tasteRelevance(prefs) {
+  if (!prefs?.taste?.count) return null
+  const rel = new Float64Array(ITEMS.length)
+  let max = 1e-6
+  for (let i = 0; i < ITEMS.length; i++) {
+    rel[i] = tasteSimilarity(ITEMS[i], prefs)
+    if (rel[i] > max) max = rel[i]
+  }
+  for (let i = 0; i < rel.length; i++) rel[i] /= max
+  return rel
+}
+
+// 口味锚点：库里 / 喜欢里与这支最像的一支，以及两者共有的香料（用于推荐理由）
+export function tasteAnchor(item, prefs, minSim = 0.45) {
+  if (!prefs?.taste?.count) return null
+  let best = null
+  for (const o of prefs.taste.items) {
+    if (o.k === item.k) continue
+    const sim = perfumeSimilarity(item, o)
+    if (!best || sim > best.sim) best = { item: o, sim }
+  }
+  if (!best || best.sim < minSim) return null
+  const shared = sharedNotes(item, best.item, 2)
+  return shared.length ? { ...best, shared } : null
 }
 
 export function scoreAll(profile, prefs = null) {
@@ -288,6 +342,9 @@ export function scoreAll(profile, prefs = null) {
   const pn = Math.sqrt(pn2) || 1
   const scores = new Float64Array(ITEMS.length)
   const fits = new Float64Array(ITEMS.length)
+  const taste = tasteRelevance(prefs)
+  const tasteW = taste ? tasteStrength(prefs.taste.signals) : 0
+  const hasNeg = !!prefs?.neg?.count
   for (let i = 0; i < ITEMS.length; i++) {
     const item = ITEMS[i]
     const { v, norm } = vecOf(item)
@@ -301,9 +358,12 @@ export function scoreAll(profile, prefs = null) {
       pen = Math.min(1, Math.max(0, pd / (norm * pn) / 2.5)) * 0.10
     }
     fits[i] = acc
-    scores[i] = 0.66 * acc + qualityScore(item) - pen + prefAdjust(item, prefs)
+    // 综合分 = 穿搭契合 + 质量 − 场合禁忌 + 口味 − 不喜欢
+    scores[i] = 0.66 * acc + qualityScore(item) - pen
+      + (taste ? tasteW * taste[i] : 0)
+      - (hasNeg ? DISLIKE_PENALTY * dislikeSimilarity(item, prefs) : 0)
   }
-  return { scores, fits, pos, neg }
+  return { scores, fits, taste, pos, neg }
 }
 
 function selectDiverse(pairs, limit, { maxPerBrand = 1, maxPerAccord = 99 } = {}) {
@@ -330,11 +390,13 @@ function selectDiverse(pairs, limit, { maxPerBrand = 1, maxPerAccord = 99 } = {}
 }
 
 // ---------------------------------------------------------------- 契合度（REC-01）
-// 不再把每批结果硬映射到 84–94%：改用「穿搭目标香调 × 香水香调」的绝对余弦相似度分档，
-// 阈值由 scripts/calibrate_fit.mjs 对 4 组速配 + 2,000 组随机标签离线校准（见 docs），所有来源与批次口径一致。
+// 契合度只回答一个问题：这支香和「今天这套穿搭 / 场合」的方向有多一致（香调层的绝对余弦相似度），
+// 不掺评分、热度和个人口味 —— 口味另用「合你口味」标记表达，两件事分开说。
+// 阈值取自 scripts/calibrate_fit.mjs：2,000 组随机标签 + 4 组速配下「每组第 3 名」的 p67 / p25，
+// 即大约 1/3 的结果算高契合；画像越模糊（标签互相打架）越难拿到高契合，这是如实反映。
 export const FIT_LEVELS = [
-  { min: 0.8, level: 'high', label: '高契合' },
-  { min: 0.68, level: 'mid', label: '较契合' },
+  { min: 0.82, level: 'high', label: '高契合' },
+  { min: 0.75, level: 'mid', label: '较契合' },
   { min: -1, level: 'low', label: '可以一试' },
 ]
 
@@ -344,22 +406,34 @@ export function fitOf(acc) {
 }
 
 function withFit(picked) {
-  return picked.map((p) => ({ item: p.item, score: p.score, fit: fitOf(p.fit ?? 0), explore: !!p.explore }))
+  return picked.map((p) => ({ item: p.item, score: p.score, fit: fitOf(p.fit ?? 0), explore: !!p.explore, taste: !!p.taste }))
 }
 
-export function reasonFor(profile, item, pos) {
+// 推荐理由三段式：① 穿搭为什么指向它（香调）② 它具体是什么味道（代表香料）③ 和你的口味有什么关系（与库里某支共有的香料）
+export function reasonFor(profile, item, pos, prefs = null) {
   const hit = (item.ae || []).map((a, idx) => ({ a, s: (pos[a] || 0) * (1.15 - 0.1 * idx) }))
     .filter((x) => x.s > 0).sort((a, b) => b.s - a.s)
   const zh = hit.slice(0, 2).map((x) => ACCORD_ZH[x.a] || x.a).join('、')
   const style = profile.style?.primary || '这套'
   const palette = profile.colors?.palette || ''
-  const occ = (profile.occasions || []).slice(0, 2).join('、')
+  const sig = signatureNotes(item, 2)
+  const anchor = tasteAnchor(item, prefs)
+  let text
   if (zh) {
     const cue = `${style}${palette ? ' · ' + palette : ''}`
-    return `${cue} → 命中${zh}香调${occ ? `，也贴${occ}的场合` : ''}。`
+    text = `${cue} → 命中${zh}香调`
+  } else {
+    const kws = profile.mood_keywords || []
+    text = `整体气息与${kws.length ? `“${kws.slice(0, 2).join('、')}”的气质` : `“${style}”的风格`}不冲突`
   }
-  const kws = profile.mood_keywords || []
-  return `整体气息与${kws.length ? `“${kws.slice(0, 2).join('、')}”的气质` : `“${style}”的风格`}不冲突，作为备选很稳。`
+  if (sig.length) text += `，主打${sig.join('、')}`
+  text += '。'
+  if (anchor) text += `和你${prefs.ownedSet.has(anchor.item.k) ? '库里' : '喜欢'}的「${anchor.item.n}」同有${anchor.shared.join('、')}。`
+  else {
+    const occ = (profile.occasions || []).slice(0, 2).join('、')
+    if (zh && occ) text += `也贴${occ}的场合。`
+  }
+  return text
 }
 
 // 结果页 3 支：前 2 支取综合分最高（同品牌最多 1 支），第 3 位留给「小众探索」：
@@ -397,23 +471,21 @@ export function matchProfile(profile, { ownedKeys = [], dislikedKeys = [], liked
     && (p.item.rc || 0) < RC_MEDIAN && bayesRating(p.item) >= BAYES_C && p.fit >= topFit * 0.85)
   if (explore) explore = { ...explore, explore: true }
   else explore = selectDiverse(pool.filter((p) => !usedKeys.has(p.item.k) && !usedBrands.has(p.item.b)), 1)[0]
-  const catalog = withFit([...main, ...(explore ? [explore] : [])])
+  const catalog = withFit([...main, ...(explore ? [explore] : [])].map((p) => ({ ...p, taste: !!tasteAnchor(p.item, prefs, 0.5) })))
     .map((r) => ({
       ...r,
-      reason: r.explore ? `小众探索位：${reasonFor(profile, r.item, pos)}` : reasonFor(profile, r.item, pos),
+      reason: r.explore ? `小众探索位：${reasonFor(profile, r.item, pos, prefs)}` : reasonFor(profile, r.item, pos, prefs),
     }))
 
   return { owned, catalog, pos, profile }
 }
 
 export function similarPerfumes(item, n = 6) {
-  const base = vecOf(item)
   const list = []
   for (const other of ITEMS) {
     if (other.k === item.k) continue
-    const { v, norm } = vecOf(other)
-    const cos = cosine(v, norm, base.v, base.norm)
-    list.push({ item: other, score: 0.8 * cos + 0.2 * (bayesRating(other) / 10) + 0.03 * (Math.log1p(other.rc || 0) / POP_DEN) })
+    const sim = perfumeSimilarity(item, other)
+    list.push({ item: other, score: 0.8 * sim + 0.2 * (bayesRating(other) / 10) + 0.03 * (Math.log1p(other.rc || 0) / POP_DEN) })
   }
   list.sort((a, b) => b.score - a.score)
   const picked = selectDiverse(list.slice(0, 200), n)
@@ -466,45 +538,41 @@ export function buildInsights(ownedKeys, dislikedKeys = [], likedKeys = []) {
   if (floral === 0) gaps.push('花香位是空白：约会或正式场合可以补一支玫瑰、白花或粉感花香。')
   if (!gaps.length) gaps.push('香调覆盖面不错，可以围绕你最常穿的风格继续扩展。')
 
-  // 画像 = 已拥有 + 0.5 × 喜欢
-  const agg = new Float32Array(ACCORD_LIST.length)
-  for (const c of prefs.own.vecs) for (let j = 0; j < agg.length; j++) agg[j] += c.v[j]
-  for (const c of prefs.like.vecs) for (let j = 0; j < agg.length; j++) agg[j] += 0.5 * c.v[j]
-  let an2 = 0
-  for (let j = 0; j < agg.length; j++) an2 += agg[j] * agg[j]
-  const an = Math.sqrt(an2) + 1e-6
+  // 画像 = 已拥有 + 0.5 × 喜欢（香调 + 香料两层，见 buildPrefs）
   const coverage = new Set(ownedItems.flatMap((it) => (it.ae || []).slice(0, 3)))
 
   const list = []
+  const cands = []
   for (let i = 0; i < ITEMS.length; i++) {
     const item = ITEMS[i]
     if (ownedSet.has(item.k) || dislikedSet.has(item.k)) continue
-    const { v, norm } = vecOf(item)
-    const sim = cosine(v, norm, agg, an)
+    cands.push({ item, sim: tasteSimilarity(item, prefs) })
+  }
+  // 两层相似度的绝对值比单看香调小，先按候选里的最高值归一，再与互补项混合
+  const simMax = cands.reduce((m, c) => Math.max(m, c.sim), 1e-6)
+  for (const { item, sim } of cands) {
+    const rel = sim / simMax
     const top = (item.ae || []).slice(0, 3)
     const novelty = top.length ? top.filter((a) => !coverage.has(a)).length / top.length : 0
     // 互补项：有新香调，但又不能与画像完全无关（避免「为了新而新」）
-    const complement = novelty * Math.min(1, sim / 0.35)
-    const blend = 0.7 * sim + 0.3 * complement
+    const complement = novelty * Math.min(1, rel / 0.6)
+    const blend = 0.7 * rel + 0.3 * complement
     const score = 0.72 * blend + qualityScore(item) - DISLIKE_PENALTY * dislikeSimilarity(item, prefs)
-    list.push({ item, score, fit: sim, novelty })
+    list.push({ item, score, fit: rel, novelty })
   }
   list.sort((a, b) => b.score - a.score)
   const picked = withFit(selectDiverse(list.slice(0, 600), 4, { maxPerAccord: 2 }))
-  const ownedAcc = ownedItems.map((it) => ({ it, acc: new Set((it.ae || []).slice(0, 3)) }))
   const next = picked.map((r) => {
-    const mine = (r.item.ae || []).slice(0, 3)
-    const fresh = mine.filter((a) => !coverage.has(a)).map((a) => ACCORD_ZH[a] || a)
+    const fresh = (r.item.ae || []).slice(0, 3).filter((a) => !coverage.has(a)).map((a) => ACCORD_ZH[a] || a)
+    const anchor = tasteAnchor(r.item, prefs, 0.3)
     let reason = '与你香水库的整体香调结构接近，是自然的延伸。'
-    for (const o of ownedAcc) {
-      const shared = mine.filter((a) => o.acc.has(a))
-      if (shared.length) {
-        const zh = shared.slice(0, 2).map((a) => ACCORD_ZH[a] || a).join('、')
-        reason = fresh.length
-          ? `延续「${o.it.n}」的${zh}，又补上你香水库里少见的${fresh.slice(0, 2).join('、')}。`
-          : `和你香水库里的「${o.it.n}」共享${zh}香调，气质一脉相承。`
-        break
-      }
+    if (anchor) {
+      const where = ownedSet.has(anchor.item.k) ? '' : '你喜欢的'
+      reason = fresh.length
+        ? `延续${where}「${anchor.item.n}」的${anchor.shared.join('、')}，又补上你香水库里少见的${fresh.slice(0, 2).join('、')}香调。`
+        : `和${where}「${anchor.item.n}」同有${anchor.shared.join('、')}，气质一脉相承。`
+    } else if (fresh.length) {
+      reason = `大方向和你的香水库接近，又带来少见的${fresh.slice(0, 2).join('、')}香调，主打${signatureNotes(r.item, 2).join('、')}。`
     }
     return { ...r, reason }
   })

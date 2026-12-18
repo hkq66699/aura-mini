@@ -49,6 +49,8 @@ npm run preview
 ```bash
 npm run dev:mock                 # 终端 1
 node scripts/e2e_local.mjs       # 终端 2：390×844 手机视口 + 桌面端到端验证，截图输出到 shots/
+npm test                         # 配香引擎单元测试与回归基线
+npm run eval:similarity          # 系列香基准：香料层对相似度的提升
 npm run calibrate                # 契合度阈值与推荐回归
 ```
 

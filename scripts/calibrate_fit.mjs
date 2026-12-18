@@ -3,7 +3,7 @@
 // 通过 Vite SSR 加载前端引擎，与线上完全同一份代码。
 import { createServer } from 'vite'
 
-const server = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true, entries: [] } })
+const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true, entries: [] } })
 const E = await server.ssrLoadModule('/src/lib/engine.js')
 const { ITEMS } = await server.ssrLoadModule('/src/data/index.js')
 

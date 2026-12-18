@@ -108,7 +108,7 @@
       <div class="match-list">
         <MatchCard
           v-for="r in result.catalog" :key="'c-' + r.item.k"
-          :item="r.item" :fit="r.fit" :reason="r.reason" :explore="r.explore"
+          :item="r.item" :fit="r.fit" :reason="r.reason" :explore="r.explore" :taste="r.taste"
           :owned="inWardrobe(r.item.k)" show-add @add="onAdd"
         />
       </div>
@@ -252,7 +252,7 @@ const prefSig = computed(() => `${[...store.wardrobe].sort().join(',')}|${[...st
 
 function compute(profile) {
   const res = matchProfile(profile, { ownedKeys: store.wardrobe, dislikedKeys: store.disliked, likedKeys: auth.liked })
-  const pack = (r) => ({ k: r.item.k, fit: r.fit, reason: r.reason, explore: !!r.explore })
+  const pack = (r) => ({ k: r.item.k, fit: r.fit, reason: r.reason, explore: !!r.explore, taste: !!r.taste })
   homeState.snapshot = { sig: prefSig.value, owned: res.owned.map(pack), catalog: res.catalog.map(pack) }
 }
 

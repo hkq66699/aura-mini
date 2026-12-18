@@ -49,7 +49,18 @@ function build() {
     for (const f of DETAIL_FIELDS) if (it[f] !== undefined && it[f] !== '') d[f] = it[f]
     shards[shardOf(it.k)][it.k] = d
   }
-  const files = { 'lite.json': JSON.stringify(lite) }
+  // 香料索引（供配香引擎使用）：词表 + 每支香水的前/中/后调香料编号，顺序与 lite.items 对齐
+  const splitNotes = (str) => String(str || '').split(/[,，、]/).map((x) => x.trim()).filter(Boolean)
+  const df = new Map()
+  const tiers = items.map((it) => {
+    const row = [splitNotes(it.t), splitNotes(it.m), splitNotes(it.ba)]
+    for (const n of new Set(row.flat())) df.set(n, (df.get(n) || 0) + 1)
+    return row
+  })
+  const vocab = [...df.keys()].sort((a, b) => df.get(b) - df.get(a) || (a < b ? -1 : 1))
+  const idOf = new Map(vocab.map((n, i) => [n, i]))
+  const notes = { vocab, items: tiers.map((row) => row.map((arr) => [...new Set(arr)].map((n) => idOf.get(n)))) }
+  const files = { 'lite.json': JSON.stringify(lite), 'notes.json': JSON.stringify(notes) }
   shards.forEach((s, i) => { files[`detail-${String(i).padStart(2, '0')}.json`] = JSON.stringify(s) })
   return files
 }
