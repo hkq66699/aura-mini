@@ -3,3 +3,4 @@ cloudfunctions/*/node_modules/
 private.*.key
 *.key
 test/.tmp/
+preview-qrcode.jpg

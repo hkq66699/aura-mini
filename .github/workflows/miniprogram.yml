@@ -1,0 +1,74 @@
+# 微信小程序：测试 → 生成预览二维码 → 上传开发版（→ 可选：部署云函数 / 上传瓶身图）
+# 需要在仓库 Settings → Secrets and variables → Actions 添加：
+#   Secret  MP_PRIVATE_KEY  小程序代码上传密钥的完整内容（公众平台「开发管理 → 开发设置 → 小程序代码上传」生成并下载）
+#   Variable MP_CLOUD_ENV   云开发环境 ID（开通云开发后再加，可选）
+# 没有密钥时只跑测试，不会失败。
+name: miniprogram
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['mp/**', '.github/workflows/miniprogram.yml']
+  workflow_dispatch:
+    inputs:
+      deploy_function:
+        description: '部署云函数 aura（需要 MP_CLOUD_ENV）'
+        type: boolean
+        default: false
+      upload_images:
+        description: '上传 1,000 张瓶身图到云存储 images/（需要 MP_CLOUD_ENV，耗时较长）'
+        type: boolean
+        default: false
+
+concurrency:
+  group: miniprogram-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mp
+    env:
+      MP_PRIVATE_KEY: ${{ secrets.MP_PRIVATE_KEY }}
+      MP_CLOUD_ENV: ${{ vars.MP_CLOUD_ENV }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 安装依赖
+        run: npm ci --no-audit --no-fund
+      - name: 本地测试
+        run: npm test
+      - name: 安装 miniprogram-ci
+        if: env.MP_PRIVATE_KEY != ''
+        run: npm install --no-save --no-audit --no-fund miniprogram-ci@2
+      - name: 生成预览二维码
+        if: env.MP_PRIVATE_KEY != ''
+        run: node scripts/ci.mjs preview
+        env:
+          MP_QR_OUT: ${{ github.workspace }}/mp/preview-qrcode.jpg
+          MP_DESC: ${{ github.sha }}
+      - name: 上传开发版
+        if: env.MP_PRIVATE_KEY != ''
+        run: node scripts/ci.mjs upload
+        env:
+          MP_DESC: ${{ github.ref_name }} ${{ github.sha }}
+      - name: 部署云函数
+        if: env.MP_PRIVATE_KEY != '' && env.MP_CLOUD_ENV != '' && (github.event_name == 'push' || inputs.deploy_function)
+        run: node scripts/ci.mjs deploy-function
+      - name: 上传瓶身图
+        if: env.MP_PRIVATE_KEY != '' && env.MP_CLOUD_ENV != '' && inputs.upload_images
+        run: node scripts/ci.mjs upload-images
+      - name: 保存预览二维码
+        if: env.MP_PRIVATE_KEY != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-qrcode
+          path: mp/preview-qrcode.jpg
+          retention-days: 3
+      - name: 提示
+        if: env.MP_PRIVATE_KEY == ''
+        run: echo "未配置 MP_PRIVATE_KEY，已跳过预览和上传（测试已运行）。"
